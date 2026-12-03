@@ -21,10 +21,9 @@ func (h *Handler) Routes(mux *http.ServeMux, protect func(http.Handler) http.Han
 	mux.Handle("PUT /api/sections/{id}/note", protect(http.HandlerFunc(h.SaveNote)))
 	mux.Handle("POST /api/sections/{id}/complete", protect(http.HandlerFunc(h.Complete)))
 	mux.Handle("GET /api/me/progress", protect(http.HandlerFunc(h.Progress)))
-	mux.Handle("GET /api/me/dashboard", protect(http.HandlerFunc(h.Dashboard)))
 }
 
-// Peta belajar (wireframe: Level 1-4 + node stage).
+// Peta belajar: level -> modul, beserta status terkunci/terbuka/selesai.
 func (h *Handler) Map(w http.ResponseWriter, r *http.Request) {
 	levels, err := h.Repo.Map(r.Context(), auth.UserID(r.Context()))
 	if err != nil {
@@ -38,33 +37,33 @@ func (h *Handler) Map(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) openStage(w http.ResponseWriter, r *http.Request) (*StageState, bool) {
 	st, err := h.Repo.StageBySlug(r.Context(), auth.UserID(r.Context()), r.PathValue("slug"))
 	if errors.Is(err, ErrNotFound) {
-		httpx.Error(w, http.StatusNotFound, "stage tidak ditemukan")
+		httpx.Error(w, http.StatusNotFound, "modul tidak ditemukan")
 		return nil, false
 	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil stage")
+		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil modul")
 		return nil, false
 	}
 	if st.State == StateLocked {
-		httpx.Error(w, http.StatusForbidden, "stage ini masih terkunci, selesaikan stage sebelumnya dulu")
+		httpx.Error(w, http.StatusForbidden, "modul ini masih terkunci, selesaikan modul sebelumnya dulu")
 		return nil, false
 	}
 	return st, true
 }
 
-// Halaman stage: daftar studi kasus (wireframe: list studi kasus + status).
+// Halaman modul (tab tantangan): daftar tantangan + status kuis.
 func (h *Handler) Stage(w http.ResponseWriter, r *http.Request) {
 	st, ok := h.openStage(w, r)
 	if !ok {
 		return
 	}
-	items, err := h.Repo.Challenges(r.Context(), auth.UserID(r.Context()), st.ID, false)
+	items, err := h.Repo.Challenges(r.Context(), auth.UserID(r.Context()), st)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil studi kasus")
+		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil tantangan")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, StageDetail{
-		StageState: *st, TrackTitle: st.LevelTitle, Bab: st.Position, Exercises: items,
+		StageState: *st, TrackTitle: st.LevelTitle, Bab: st.ModuleNumber, Exercises: items,
 	})
 }
 
@@ -72,21 +71,21 @@ func (h *Handler) Stage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ExerciseContext(w http.ResponseWriter, r *http.Request) {
 	c, err := h.Repo.ExerciseContext(r.Context(), auth.UserID(r.Context()), r.PathValue("slug"))
 	if errors.Is(err, ErrNotFound) {
-		httpx.Error(w, http.StatusNotFound, "latihan tidak ditemukan atau belum masuk ke sebuah stage")
+		httpx.Error(w, http.StatusNotFound, "tantangan tidak ditemukan")
 		return
 	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil konteks latihan")
+		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil konteks tantangan")
 		return
 	}
 	if c.StageLocked {
-		httpx.Error(w, http.StatusForbidden, "stage ini masih terkunci, selesaikan stage sebelumnya dulu")
+		httpx.Error(w, http.StatusForbidden, "modul ini masih terkunci, selesaikan modul sebelumnya dulu")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, c)
 }
 
-// Halaman modul: materi + sub-materi + catatan pribadi.
+// Halaman modul (tab materi): info modul + sub-materi (Markdown) + catatan pribadi.
 func (h *Handler) Module(w http.ResponseWriter, r *http.Request) {
 	st, ok := h.openStage(w, r)
 	if !ok {
@@ -97,10 +96,7 @@ func (h *Handler) Module(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil materi")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"stage":    map[string]any{"slug": st.Slug, "title": st.Title, "level_number": st.LevelNumber},
-		"sections": secs,
-	})
+	httpx.JSON(w, http.StatusOK, map[string]any{"stage": st, "sections": secs})
 }
 
 // openSection memvalidasi id, keberadaan sub-materi, dan status stage-nya.
@@ -121,11 +117,11 @@ func (h *Handler) openSection(w http.ResponseWriter, r *http.Request) (int, bool
 	}
 	ok, err := h.Repo.StageUnlocked(r.Context(), auth.UserID(r.Context()), stageID)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal memeriksa stage")
+		httpx.Error(w, http.StatusInternalServerError, "gagal memeriksa modul")
 		return 0, false
 	}
 	if !ok {
-		httpx.Error(w, http.StatusForbidden, "stage ini masih terkunci")
+		httpx.Error(w, http.StatusForbidden, "modul ini masih terkunci")
 		return 0, false
 	}
 	return id, true
@@ -168,7 +164,7 @@ func (h *Handler) Complete(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]bool{"completed": true})
 }
 
-// Ringkasan progres user (XP, stage selesai, stage berikutnya).
+// Ringkasan dashboard: XP, level, modul selesai, modul berikutnya, badge.
 func (h *Handler) Progress(w http.ResponseWriter, r *http.Request) {
 	p, err := h.Repo.Progress(r.Context(), auth.UserID(r.Context()))
 	if err != nil {
@@ -176,18 +172,4 @@ func (h *Handler) Progress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, p)
-}
-
-// Ringkasan lengkap untuk tampilan dashboard utama user.
-func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
-	d, err := h.Repo.Dashboard(r.Context(), auth.UserID(r.Context()))
-	if errors.Is(err, ErrNotFound) {
-		httpx.Error(w, http.StatusNotFound, "user tidak ditemukan")
-		return
-	}
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil data dashboard")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, d)
 }

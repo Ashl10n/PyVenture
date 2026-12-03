@@ -13,13 +13,21 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"time"
 
 	"pyventure/internal/httpx"
+	"pyventure/internal/mailer"
+	"pyventure/internal/ratelimit"
 )
 
 // Kode berlaku 10 menit, kirim ulang minimal tiap 60 detik (diatur di SQL di bawah),
 // dan maksimal 5 kali salah tebak per kode.
 const maxAttempts = 5
+
+// resendPerEmail: tiap kirim ulang memberi kode baru dengan 5 kesempatan tebak,
+// jadi jumlah kirim ulang per email juga dibatasi (5 sekaligus, lalu 1 per jam).
+// Tanpa ini, menebak kode 6 digit cukup dengan siklus kirim ulang tiap 60 detik.
+var resendPerEmail = ratelimit.New(5, time.Hour)
 
 func newCode() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
@@ -65,10 +73,32 @@ func (s *Service) sendCode(ctx context.Context, profileID, email string) error {
 	if err != nil {
 		return err
 	}
-	body := fmt.Sprintf(
-		"Halo, petualang!\r\n\r\nKode verifikasi PyVenture kamu: %s\r\n\r\n"+
-			"Kode berlaku 10 menit. Jika kamu tidak mendaftar, abaikan email ini.\r\n", code)
-	return s.Mail.Send(email, "Kode verifikasi PyVenture", body)
+	return s.Mail.Send(verificationEmail(email, code))
+}
+
+// verificationEmail: kode untuk verifikasi akun baru.
+func verificationEmail(to, code string) mailer.Message {
+	return codeEmail(to, code, "Kode verifikasi PyVenture: "+code,
+		"Masukkan kode ini untuk memverifikasi akun PyVenture kamu:",
+		"Jika kamu tidak mendaftar, abaikan email ini.")
+}
+
+// codeEmail: versi teks + HTML sederhana. Kode hanya berisi angka dan teks lain
+// berasal dari kode program (bukan input user), jadi aman disisipkan ke HTML.
+func codeEmail(to, code, subject, intro, ignore string) mailer.Message {
+	text := fmt.Sprintf("Halo, petualang!\r\n\r\n%s %s\r\n\r\nKode berlaku 10 menit. %s\r\n", intro, code, ignore)
+	html := fmt.Sprintf(`<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933">
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="420" cellpadding="0" cellspacing="0" style="max-width:420px;background:#ffffff;border-radius:12px;padding:32px">
+<tr><td>
+<p style="margin:0 0 8px;font-size:18px;font-weight:bold">Halo, petualang!</p>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.5">%s</p>
+<p style="margin:0 0 20px;font-size:34px;font-weight:bold;letter-spacing:8px;text-align:center;font-family:'Courier New',monospace">%s</p>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#616e7c">Kode berlaku 10 menit. %s</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`, intro, code, ignore)
+	return mailer.Message{To: to, Subject: subject, Text: text, HTML: html}
 }
 
 // Verify: POST /api/auth/verify  {"email": "...", "code": "123456"}
@@ -164,6 +194,10 @@ func (s *Service) Resend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if ok, _ := resendPerEmail.Allow(email); !ok {
+		httpx.Error(w, http.StatusTooManyRequests, "terlalu sering kirim ulang kode, coba lagi nanti")
+		return
+	}
 	done := func() {
 		httpx.JSON(w, http.StatusOK, map[string]string{
 			"message": "jika email terdaftar dan belum terverifikasi, kode baru sudah dikirim",

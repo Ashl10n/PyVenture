@@ -1,10 +1,57 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { login, register } from "../lib/api";
-import { UserIcon, MailIcon, KeyIcon, EyeIcon, EyeOffIcon, GithubIcon, GoogleIcon } from "../components/Icons.jsx";
-import logoImg from "../assets/pyventure.png";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { login, register } from "../lib/api.js";
 import "./authpage.css";
 
+const logoImg = "/pyventure.png"; // public/ (juga favicon & Navbar)
+
+/* ---------- Ikon ---------- */
+const Svg = ({ children, ...props }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    {...props}
+  >
+    {children}
+  </svg>
+);
+
+const UserIcon = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21c1-4 4-6 8-6s7 2 8 6" />
+  </Svg>
+);
+const MailIcon = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M3 7l9 6 9-6" />
+  </Svg>
+);
+const KeyIcon = (p) => (
+  <Svg {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="M11 12l9-9M16 7l3 3M14 9l2 2" />
+  </Svg>
+);
+const EyeIcon = (p) => (
+  <Svg {...p}>
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </Svg>
+);
+const EyeOffIcon = (p) => (
+  <Svg {...p}>
+    <path d="M3 3l18 18" />
+    <path d="M10.6 6.1A10 10 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 7.6A17 17 0 0 0 2 12s3.5 6 10 6a10 10 0 0 0 4.2-.9" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </Svg>
+);
 
 /* ---------- Halaman Auth (login & register) ---------- */
 export default function AuthPage({ mode = "login" }) {
@@ -18,7 +65,9 @@ export default function AuthPage({ mode = "login" }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { state } = useLocation();
 
+  // App memasang key per mode, jadi state (termasuk error) otomatis bersih saat pindah login <-> register.
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -26,13 +75,13 @@ export default function AuthPage({ mode = "login" }) {
     try {
       if (isLogin) {
         await login({ email, password }, remember);
-        navigate("/dashboard");
+        navigate(state?.from ?? "/dashboard", { replace: true });
       } else {
         await register({ username, email, password });
-        navigate("/verify", { state: { email } });
+        navigate("/verify", { state: { email, remember } });
       }
     } catch (err) {
-      if (err.status === 403) {
+      if (isLogin && err.status === 403) {
         // sandi benar, tapi email belum diverifikasi
         navigate("/verify", { state: { email, remember, fromLogin: true } });
       } else {
@@ -43,7 +92,6 @@ export default function AuthPage({ mode = "login" }) {
     }
   };
 
-  const noop = (e) => e.preventDefault(); // placeholder untuk tautan yang belum punya halaman
 
   return (
     <div className="auth-page">
@@ -141,7 +189,11 @@ export default function AuthPage({ mode = "login" }) {
                 <label htmlFor="auth-password" className="auth-label">
                   Sandi Akses Portal
                 </label>
-                <button type="button" className="auth-link-btn" onClick={noop}>
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={() => navigate("/lupa-sandi", { state: { email } })}
+                >
                   Lupa Sandi?
                 </button>
               </div>
@@ -193,22 +245,10 @@ export default function AuthPage({ mode = "login" }) {
             </button>
             </form>
 
+          {/* Login GitHub/Google belum ada di backend, jadi tombolnya tidak ditampilkan. */}
           <div className="auth-bottom">
-            <div className="auth-divider">
-              <span>Akses Cepat Guild</span>
-            </div>
-            <div className="auth-social">
-              <button type="button" className="auth-social-btn" onClick={noop}>
-                <GithubIcon width="14" height="14" /> GitHub
-              </button>
-              <button type="button" className="auth-social-btn" onClick={noop}>
-                <GoogleIcon width="14" height="14" /> Google
-              </button>
-            </div>
             <p className="auth-legal">
-              Dengan melanjutkan, Anda menyetujui{" "}
-              <a href="#" onClick={noop}>Perjanjian Ekspedisi</a> &amp;{" "}
-              <a href="#" onClick={noop}>Protokol Privasi</a>.
+              Email kamu hanya dipakai untuk login, kode verifikasi, dan reset sandi.
             </p>
           </div>
         </main>

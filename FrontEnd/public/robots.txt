@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /modul
+Disallow: /quest
+Disallow: /kompetisi

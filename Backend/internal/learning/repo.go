@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"github.com/lib/pq"
 )
 
 var (
@@ -13,73 +15,64 @@ var (
 
 type Repo struct{ DB *sql.DB }
 
-// List mengembalikan daftar latihan (urut basic -> advanced) beserta status
-// solved/attempted milik user. difficulty boleh kosong (= semua).
-func (r *Repo) List(ctx context.Context, userID, difficulty string) ([]ExerciseSummary, error) {
-	rows, err := r.DB.QueryContext(ctx, `
-		SELECT e.id, e.slug, e.title, e.difficulty,
-		       COALESCE(bool_or(s.status = 'accepted'), false) AS solved,
-		       COUNT(s.id) > 0 AS attempted
-		FROM exercises e
-		LEFT JOIN submissions s ON s.exercise_id = e.id AND s.profile_id = $1
-		WHERE e.is_public AND ($2 = '' OR e.difficulty = $2)
-		GROUP BY e.id
-		ORDER BY CASE e.difficulty WHEN 'beginner' THEN 1 WHEN 'intermediate' THEN 2 ELSE 3 END,
-		         e.order_index, e.id`, userID, difficulty)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	out := []ExerciseSummary{}
-	for rows.Next() {
-		var e ExerciseSummary
-		if err := rows.Scan(&e.ID, &e.Slug, &e.Title, &e.Difficulty, &e.Solved, &e.Attempted); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
-}
-
-// BySlug mengambil satu latihan + contoh test (yang tidak hidden).
-func (r *Repo) BySlug(ctx context.Context, slug string) (*Exercise, error) {
+// BySlug mengambil satu tantangan publik + contoh test (yang tidak hidden) + progres user.
+func (r *Repo) BySlug(ctx context.Context, slug, userID string) (*Exercise, error) {
 	var e Exercise
 	err := r.DB.QueryRowContext(ctx, `
-		SELECT id, slug, title, description, difficulty, starter_code, input_format, output_format
+		SELECT id, slug, title, story, description, difficulty, xp, penalty_percent, estimated_minutes,
+		       starter_code, input_format, output_format, required_patterns, forbidden_patterns,
+		       feedback_correct, feedback_wrong
 		FROM exercises WHERE slug = $1 AND is_public`, slug,
-	).Scan(&e.ID, &e.Slug, &e.Title, &e.Description, &e.Difficulty, &e.StarterCode,
-		&e.InputFormat, &e.OutputFormat)
+	).Scan(&e.ID, &e.Slug, &e.Title, &e.Story, &e.Description, &e.Difficulty, &e.XP, &e.PenaltyPercent,
+		&e.EstimatedMinutes, &e.StarterCode, &e.InputFormat, &e.OutputFormat,
+		pq.Array(&e.Rules.Required), pq.Array(&e.Rules.Forbidden), &e.FeedbackCorrect, &e.FeedbackWrong)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-
-	rows, err := r.DB.QueryContext(ctx, `
-		SELECT input, expected_output FROM test_cases
-		WHERE exercise_id = $1 AND NOT is_hidden ORDER BY position`, e.ID)
+	if e.Rules.Required == nil {
+		e.Rules.Required = []string{}
+	}
+	if e.Rules.Forbidden == nil {
+		e.Rules.Forbidden = []string{}
+	}
+	// Satu query untuk contoh + jumlah semua test (pos di jalur ekspedisi halaman editor).
+	tests, err := r.TestCases(ctx, e.ID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	e.Samples = []SampleTest{}
-	for rows.Next() {
-		var s SampleTest
-		if err := rows.Scan(&s.Input, &s.Expected); err != nil {
-			return nil, err
-		}
-		e.Samples = append(e.Samples, s)
+	e.Samples, e.TestTotal = samplesOf(tests), len(tests)
+	if e.Progress, err = r.progress(ctx, userID, e.ID); err != nil {
+		return nil, err
 	}
-	return &e, rows.Err()
+	return &e, nil
+}
+
+// samplesOf = test yang tidak hidden, untuk ditampilkan sebagai contoh.
+func samplesOf(tests []TestCase) []SampleTest {
+	out := []SampleTest{}
+	for _, t := range tests {
+		if t.Hidden {
+			continue
+		}
+		s := SampleTest{Input: t.Input, Expected: t.Expected}
+		if t.Mode == ModeFunction {
+			s.Mode = ModeFunction
+		}
+		if t.Mode == ModeRegex {
+			s.Expected, s.Description = "", t.Description
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // TestCases mengambil SEMUA test (termasuk hidden) untuk keperluan penilaian.
 func (r *Repo) TestCases(ctx context.Context, exerciseID int) ([]TestCase, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-		SELECT input, expected_output, is_hidden FROM test_cases
+		SELECT input, expected_output, is_hidden, match_mode, description FROM test_cases
 		WHERE exercise_id = $1 ORDER BY position`, exerciseID)
 	if err != nil {
 		return nil, err
@@ -89,7 +82,7 @@ func (r *Repo) TestCases(ctx context.Context, exerciseID int) ([]TestCase, error
 	var out []TestCase
 	for rows.Next() {
 		var t TestCase
-		if err := rows.Scan(&t.Input, &t.Expected, &t.Hidden); err != nil {
+		if err := rows.Scan(&t.Input, &t.Expected, &t.Hidden, &t.Mode, &t.Description); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -97,13 +90,118 @@ func (r *Repo) TestCases(ctx context.Context, exerciseID int) ([]TestCase, error
 	return out, rows.Err()
 }
 
-func (r *Repo) SaveSubmission(ctx context.Context, userID string, exerciseID int, code string, res *SubmitResult) (int64, error) {
-	var id int64
+func (r *Repo) progress(ctx context.Context, userID string, exerciseID int) (Progress, error) {
+	var p Progress
 	err := r.DB.QueryRowContext(ctx, `
+		SELECT wrong_count, solved_at IS NOT NULL, points_awarded
+		FROM exercise_progress WHERE profile_id = $1 AND exercise_id = $2`, userID, exerciseID,
+	).Scan(&p.WrongCount, &p.Solved, &p.PointsAwarded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, nil
+	}
+	p.SolutionUnlocked = p.Solved || p.WrongCount > 0
+	return p, err
+}
+
+// MarkShown mencatat kapan soal pertama kali dibuka (timer badge Speedrunner).
+// Membuka ulang tidak mereset waktu.
+func (r *Repo) MarkShown(ctx context.Context, userID string, exerciseID int) error {
+	_, err := r.DB.ExecContext(ctx, `
+		INSERT INTO exercise_progress (profile_id, exercise_id) VALUES ($1, $2)
+		ON CONFLICT (profile_id, exercise_id) DO NOTHING`, userID, exerciseID)
+	return err
+}
+
+// Outcome = akibat sebuah submission pada progres user.
+type Outcome struct {
+	Progress    Progress
+	FirstTry    bool // benar di submit pertama
+	NewlySolved bool // submission ini yang menyelesaikan tantangan
+}
+
+// RecordSubmission menyimpan submission dan memperbarui exercise_progress dalam satu transaksi.
+// Setelah tantangan selesai, submission berikutnya tetap disimpan tetapi tidak mengubah
+// progres (poin hanya diberikan sekali, dan tidak ada WA baru).
+func (r *Repo) RecordSubmission(ctx context.Context, userID string, ex *Exercise, code string, res *SubmitResult) (Outcome, error) {
+	var out Outcome
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback()
+
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO submissions (profile_id, exercise_id, code, status, passed, total)
 		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		userID, exerciseID, code, res.Status, res.Passed, res.Total).Scan(&id)
-	return id, err
+		userID, ex.ID, code, res.Status, res.Passed, res.Total).Scan(&res.SubmissionID); err != nil {
+		return out, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO exercise_progress (profile_id, exercise_id) VALUES ($1, $2)
+		ON CONFLICT (profile_id, exercise_id) DO NOTHING`, userID, ex.ID); err != nil {
+		return out, err
+	}
+
+	p := &out.Progress
+	if err := tx.QueryRowContext(ctx, `
+		SELECT wrong_count, solved_at IS NOT NULL, points_awarded
+		FROM exercise_progress WHERE profile_id = $1 AND exercise_id = $2 FOR UPDATE`, userID, ex.ID,
+	).Scan(&p.WrongCount, &p.Solved, &p.PointsAwarded); err != nil {
+		return out, err
+	}
+
+	if !p.Solved {
+		accepted := res.Status == StatusAccepted
+		if accepted {
+			out.FirstTry = p.WrongCount == 0
+			out.NewlySolved = true
+			p.Solved = true
+			p.PointsAwarded = PointsFor(ex.XP, ex.PenaltyPercent, p.WrongCount)
+		} else {
+			p.WrongCount++
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE exercise_progress SET
+			    first_submit_at = COALESCE(first_submit_at, now()),
+			    first_submit_ok = COALESCE(first_submit_ok, $3),
+			    wrong_count     = $4,
+			    solved_at       = CASE WHEN $5 THEN now() ELSE solved_at END,
+			    points_awarded  = $6
+			WHERE profile_id = $1 AND exercise_id = $2`,
+			userID, ex.ID, accepted, p.WrongCount, accepted, p.PointsAwarded); err != nil {
+			return out, err
+		}
+	}
+	p.SolutionUnlocked = p.Solved || p.WrongCount > 0
+	return out, tx.Commit()
+}
+
+// Solution mengambil isi pembahasan. Pemanggil wajib memastikan progres user
+// mengizinkan (SolutionUnlocked).
+func (r *Repo) Solution(ctx context.Context, ex *Exercise) (*Solution, error) {
+	s := &Solution{Slug: ex.Slug, Title: ex.Title, Feedback: ex.FeedbackCorrect, Reason: ex.FeedbackWrong}
+	if err := r.DB.QueryRowContext(ctx, `SELECT solution_code FROM exercises WHERE id = $1`, ex.ID).Scan(&s.Code); err != nil {
+		return nil, err
+	}
+	tests, err := r.TestCases(ctx, ex.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.Tests = make([]SolutionTest, 0, len(tests))
+	for i, t := range tests {
+		st := SolutionTest{Index: i + 1, Hidden: t.Hidden, Description: t.Description}
+		if t.Mode == ModeFunction {
+			st.Mode = ModeFunction
+		}
+		if !t.Hidden {
+			st.Input = t.Input
+			if t.Mode != ModeRegex {
+				st.Expected = t.Expected
+			}
+		}
+		s.Tests = append(s.Tests, st)
+	}
+	return s, nil
 }
 
 // HintState mengembalikan jumlah hint, dan isi hint yang sudah dibuka user.

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { MODULES } from "../data/modules.js";
+import { clearSession, getMap } from "../lib/api.js";
+import { useApi } from "../lib/useApi.js";
 import "./Navbar.css";
 
 const TABS = [
@@ -10,38 +11,33 @@ const TABS = [
   { key: "kompetisi", label: "Kompetisi", to: "/kompetisi" },
 ];
 
-/* Indeks pencarian: modul, materi, dan soal dari data modul */
-function buildIndex() {
-  const items = [];
-  MODULES.forEach((m) => {
-    items.push({
-      key: "m-" + m.id,
-      title: m.title,
-      sub: m.desc || "Modul",
-      to: "/modul/" + m.id,
-    });
-    (m.materi || []).forEach((t, i) => {
-      items.push({
-        key: "t-" + m.id + "-" + i,
-        title: t.title,
-        sub: "Materi • " + m.title,
-        to: "/modul/" + m.id,
-      });
-    });
-    (m.quiz || []).forEach((q, i) => {
-      const isObj = typeof q === "object";
-      items.push({
-        key: "q-" + m.id + "-" + i,
-        title: isObj ? q.title : q,
-        sub: "Soal • " + m.title,
-        to: isObj ? "/quest/" + m.id + "/" + q.id : "/modul/" + m.id,
-      });
-    });
+/* Indeks pencarian: modul (dan kuisnya) dari peta belajar. Judul modul jarang berubah,
+   jadi dimuat sekali per sesi halaman dan dipakai bersama semua Navbar. */
+let indexPromise = null;
+function loadIndex() {
+  indexPromise ??= getMap().then((levels) =>
+    levels
+      .flatMap((l) => l.stages)
+      .flatMap((st) => [
+        {
+          key: "m-" + st.slug,
+          title: st.title,
+          sub: `Modul ${st.module_number}${st.state === "locked" ? " • terkunci" : ""}`,
+          to: "/modul/" + st.slug,
+        },
+        {
+          key: "k-" + st.slug,
+          title: "Kuis " + st.title,
+          sub: "Kuis • Modul " + st.module_number,
+          to: `/modul/${st.slug}/kuis`,
+        },
+      ]),
+  ).catch((err) => {
+    indexPromise = null; // coba lagi di pemanggilan berikutnya
+    throw err;
   });
-  return items;
+  return indexPromise;
 }
-
-const INDEX = buildIndex();
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -54,10 +50,10 @@ function Highlight({ text, query }) {
   );
 }
 
-function search(query) {
+function search(index, query) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  return INDEX.filter((it) => it.title.toLowerCase().includes(q))
+  return index.filter((it) => it.title.toLowerCase().includes(q))
     .sort((a, b) => {
       // judul yang diawali kata kunci tampil lebih dulu
       const sa = a.title.toLowerCase().startsWith(q) ? 0 : 1;
@@ -74,8 +70,9 @@ export default function Navbar({ active }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
   const wrapRef = useRef(null);
+  const { data: index } = useApi(loadIndex, []);
 
-  const results = useMemo(() => search(query), [query]);
+  const results = search(index ?? [], query);
   const showList = open && query.trim() !== "";
 
   // Tutup dropdown saat klik di luar
@@ -87,14 +84,17 @@ export default function Navbar({ active }) {
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
 
-  const go = useCallback(
-    (item) => {
-      navigate(item.to);
-      setOpen(false);
-      setQuery("");
-    },
-    [navigate],
-  );
+  const logout = () => {
+    clearSession();
+    indexPromise = null;
+    navigate("/login", { replace: true });
+  };
+
+  const go = (item) => {
+    navigate(item.to);
+    setOpen(false);
+    setQuery("");
+  };
 
   const onKeyDown = (e) => {
     if (e.key === "Escape") {
@@ -141,7 +141,7 @@ export default function Navbar({ active }) {
             </svg>
             <input
               type="search"
-              placeholder="Cari modul, syntax, atau quest ..."
+              placeholder="Cari modul atau kuis ..."
               aria-label="Cari"
               role="combobox"
               aria-expanded={showList}
@@ -188,6 +188,10 @@ export default function Navbar({ active }) {
             </ul>
           )}
         </div>
+
+        <button type="button" className="nv-logout" onClick={logout}>
+          Keluar
+        </button>
       </div>
     </header>
   );

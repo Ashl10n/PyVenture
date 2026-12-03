@@ -1,16 +1,31 @@
-# React + Vite
+# PyVenture Frontend (React + Vite)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Semua data (modul, materi, kuis, tantangan, kompetisi) dan semua penilaian kode ada di
+backend Go. Frontend tidak menyimpan soal, kunci jawaban, maupun poin.
 
-Currently, two official plugins are available:
+## Menjalankan
+1. Jalankan backend dulu (lihat `../Backend/README.md`).
+2. Salin `.env.example` menjadi `.env.local` bila backend tidak berjalan di `http://localhost:8080`.
+3. `npm install`, lalu `npm run dev`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+`CORS_ORIGIN` di backend harus sama dengan alamat dev server (default `http://localhost:5173`).
 
-## React Compiler
+## Deploy ke Vercel (gratis)
+1. *Add New → Project*, pilih repo, set **Root Directory** = `FrontEnd` (framework Vite terdeteksi otomatis).
+2. *Environment Variables*: `VITE_API_URL` = URL backend di Render (mis. `https://pyventure-api.onrender.com`).
+3. Deploy. `vercel.json` mengarahkan semua path ke `index.html`, supaya refresh halaman seperti
+   `/dashboard` tidak 404 (aplikasi memakai `BrowserRouter`).
+4. Isi `CORS_ORIGIN` di backend (Render) dengan URL Vercel yang didapat, mis. `https://pyventure.vercel.app`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Perintah
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | dev server |
+| `npm run lint` | oxlint |
+| `npm run build` | build produksi ke `dist/` |
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Struktur
+- `src/lib/api.js`: semua pemanggilan API + sesi login (token JWT).
+- `src/lib/useApi.js`: hook memuat data dari API (loading / error / reload).
+- `src/pages/`: halaman. Semua kecuali landing, login, register, dan verifikasi butuh login.
+- `src/components/`: Navbar, PageState (tampilan memuat/error), LiveStandings, dialog kompetisi baru.

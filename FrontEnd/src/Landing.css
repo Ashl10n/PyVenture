@@ -38,9 +38,23 @@
 html, body, #root { height: 100%; }
 body { font-family: var(--font-body); color: #fff; }
 
+/* =====================================================================
+   Semua ukuran di landing page memakai satuan --u yang dihitung dari
+   ukuran layar (vw / vh), BUKAN px / rem.
+   -> Saat browser di-zoom in / zoom out, vw & vh tetap sama secara fisik,
+      sehingga tampilan tidak berubah.
+   -> Pergantian layout memakai aspect-ratio (bukan max-width), karena zoom
+      mengubah lebar CSS tetapi tidak mengubah perbandingan layar.
+   ===================================================================== */
 .page {
+  /* 1u ≈ 1% lebar layar, dibatasi tinggi layar agar muat di layar pendek */
+  --u: min(1vw, 1.8vh);
+  --ground-h: 24vh;
+  --shadow: calc(var(--u) * 0.25);
+
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -52,31 +66,32 @@ body { font-family: var(--font-body); color: #fff; }
   position: relative;
   z-index: 5;
   /* garis terang mengikuti bentuk lekukan */
-  filter: drop-shadow(0 1px 0 var(--nav-line));
+  filter: drop-shadow(0 calc(var(--u) * 0.1) 0 var(--nav-line));
 }
 .navbar-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 90px 34px 28px;
+  gap: calc(var(--u) * 1.2);
+  padding: calc(var(--u) * 1) calc(var(--u) * 6) calc(var(--u) * 2.6) calc(var(--u) * 2.4);
   background: var(--nav);
   clip-path: polygon(
-    0 0, 100% 0, 100% 90%,
-    60% 90%, 56% 70%,
-    34% 70%, 31% 90%,
-    0 90%);
+    0 0, 100% 0, 100% 86%,
+    60% 86%, 56% 66%,
+    34% 66%, 31% 86%,
+    0 86%);
 }
 
-.brand { display: flex; align-items: center; gap: 12px; }
-.brand-logo { width: 80px; height: 80px;  }
-.brand-text { display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: calc(var(--u) * 0.9); min-width: 0; }
+.brand-logo { width: calc(var(--u) * 5.5); height: calc(var(--u) * 5.5); flex-shrink: 0; }
+.brand-text { display: flex; flex-direction: column; gap: calc(var(--u) * 0.3); }
 .brand-title {
   display: flex;
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3.4vw, 2.8rem);
+  font-size: calc(var(--u) * 3.1);
   line-height: 1;
-  letter-spacing: 1px;
+  letter-spacing: calc(var(--u) * 0.07);
+  white-space: nowrap;
 }
 .brand-py { color: #eef2ff; }
 .brand-venture {
@@ -87,33 +102,34 @@ body { font-family: var(--font-body); color: #fff; }
 }
 .brand-sub {
   font-family: var(--font-pixel);
-  font-size: clamp(0.8rem, 1.5vw, 1.2rem);
-  line-height: 0.85;
-  letter-spacing: 1.5px;
+  font-size: calc(var(--u) * 1.15);
+  line-height: 0.95;
+  letter-spacing: calc(var(--u) * 0.1);
   text-transform: uppercase;
   color: #a9b9e8;
 }
 
-.nav-actions { display: flex; gap: 10px; }
+.nav-actions { display: flex; gap: calc(var(--u) * 0.7); flex-shrink: 0; }
 
 /* ---------- Tombol ---------- */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 4px;
+  padding: calc(var(--u) * 0.45) calc(var(--u) * 0.8);
+  border: max(1px, calc(var(--u) * 0.07)) solid rgba(255, 255, 255, 0.14);
+  border-radius: calc(var(--u) * 0.3);
   background: rgba(9, 19, 43, 0.75);
   font-family: var(--font-body);
   font-weight: 200;
-  font-size: 1.1rem;
+  font-size: calc(var(--u) * 1.2);
+  white-space: nowrap;
   color: #fff;
   text-decoration: none;
   cursor: pointer;
   transition: transform 0.15s, filter 0.15s;
 }
-.btn:hover { transform: translateY(-2px); filter: brightness(1.25); }
+.btn:hover { transform: translateY(calc(var(--u) * -0.15)); filter: brightness(1.25); }
 .btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
 
 /* ---------- Hero ---------- */
@@ -123,48 +139,48 @@ body { font-family: var(--font-body); color: #fff; }
   flex: 1;
   display: flex;
   align-items: center;
-  padding: 24px 48px calc(var(--ground-h) + 16px);
+  padding: calc(var(--u) * 2) calc(var(--u) * 3.4) calc(var(--ground-h) + var(--u) * 2);
 }
-.hero-text { max-width: 640px; position: relative; z-index: 3; }
+.hero-text { max-width: calc(var(--u) * 50); position: relative; z-index: 3; }
 
 .logo {
   display: flex;
   font-family: var(--font-display);
   font-weight: normal;
-  font-size: clamp(2.2rem, 6.4vw, 5rem);
-  letter-spacing: 3px;
+  font-size: calc(var(--u) * 5.6);
+  letter-spacing: calc(var(--u) * 0.2);
   line-height: 1;
   white-space: nowrap;
 }
 .logo-py {
   color: #eef2ff;
-  text-shadow: 3px 3px 0 rgba(6, 14, 35, 0.55);
+  text-shadow: var(--shadow) var(--shadow) 0 rgba(6, 14, 35, 0.55);
 }
 .logo-venture {
   background: linear-gradient(180deg, #fff27a 0%, var(--yellow) 45%, var(--yellow-deep) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(3px 3px 0 rgba(6, 14, 35, 0.55));
+  filter: drop-shadow(var(--shadow) var(--shadow) 0 rgba(6, 14, 35, 0.55));
 }
 .logo-sub {
-  margin: 6px 0 12px;
+  margin: calc(var(--u) * 0.5) 0 calc(var(--u) * 1);
   font-family: var(--font-pixel);
-  font-size: clamp(1rem, 1.9vw, 1.5rem);
-  letter-spacing: 2px;
+  font-size: calc(var(--u) * 1.55);
+  letter-spacing: calc(var(--u) * 0.14);
   text-transform: uppercase;
   color: #cfd9f2;
-  text-shadow: 2px 2px 0 rgba(6, 14, 35, 0.5);
+  text-shadow: calc(var(--shadow) * 0.7) calc(var(--shadow) * 0.7) 0 rgba(6, 14, 35, 0.5);
 }
 .headline {
   font-family: var(--font-display);
   font-weight: normal;
-  font-size: clamp(1.5rem, 2.7vw, 2.2rem);
+  font-size: calc(var(--u) * 2.7);
   line-height: 1.1;
-  letter-spacing: 1px;
+  letter-spacing: calc(var(--u) * 0.07);
   text-transform: uppercase;
   color: #fff;
-  text-shadow: 3px 3px 0 rgba(6, 14, 35, 0.55);
+  text-shadow: var(--shadow) var(--shadow) 0 rgba(6, 14, 35, 0.55);
 }
 /* "next level" memudar ke kanan */
 .headline .accent {
@@ -175,48 +191,76 @@ body { font-family: var(--font-body); color: #fff; }
   text-shadow: none;
 }
 .lead {
-  margin-top: 10px;
-  max-width: 300px;
-  font-size: 0.8rem;
+  margin-top: calc(var(--u) * 1);
+  max-width: calc(var(--u) * 26);
+  font-size: calc(var(--u) * 1.15);
   line-height: 1.4;
   color: #e3eafa;
 }
 
 /* ---------- Gunung & tanah ---------- */
 .mountain {
-  --mtn-w: min(45vw, 700px);
+  /* gambar persegi; bagian rumput gunung (±67–80% tinggi gambar)
+     disembunyikan di balik tanah supaya menyatu */
+  --mtn-w: calc(var(--u) * 46);
   position: absolute;
-  right: 1px;
-  padding-top: 120px;
-  bottom: 0;
-  /* gambar punya ruang kosong ±21% di bawahnya, ditarik turun
-     supaya rumput gunung menyatu dengan tanah */
+  right: calc(var(--u) * 4);
+  bottom: calc(var(--ground-h) - var(--mtn-w) * 0.3);
   width: var(--mtn-w);
-  height: 100vh;
+  height: var(--mtn-w);
   z-index: 1;
   image-rendering: pixelated;   /* menjaga kotak-kotak pixel tetap tajam */
   transform: scaleX(-1);
+  pointer-events: none;
 }
 .ground {
   position: absolute;
   left: 0;
-  top: 531px;
+  bottom: 0;
   width: 100%;
   height: var(--ground-h);
   z-index: 2;
 }
 
-/* ---------- Responsif ---------- */
-@media (max-width: 720px) {
-  .navbar-inner { padding: 12px 16px 30px; }
-  .brand { gap: 8px; }
-  .brand-logo { width: 38px; height: 38px; }
-  .brand-sub { font-size: 0.7rem; }
-  .nav-actions { gap: 6px; }
-  .btn { padding: 6px 9px; font-size: 0.7rem; }
-  .hero { padding: 28px 20px calc(var(--ground-h) + 16px); }
-  .mountain { --mtn-w: 84vw; opacity: 0.5; right: -6vw; }
+/* ---------- Layar tegak (HP / tablet portrait) ---------- */
+@media (max-aspect-ratio: 4/5) {
+  .page {
+    --u: min(2.3vw, 1.15vh);
+    --ground-h: 20vh;
+  }
+  .navbar-inner {
+    padding: calc(var(--u) * 1.4) calc(var(--u) * 2) calc(var(--u) * 3.6);
+    clip-path: polygon(
+      0 0, 100% 0, 100% 88%,
+      68% 88%, 63% 72%,
+      37% 72%, 32% 88%,
+      0 88%);
+  }
+  .brand-logo { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); }
+  .brand-title { font-size: calc(var(--u) * 2.2); }
+  .brand-sub { display: none; }
+  .nav-actions { flex-direction: column; gap: calc(var(--u) * 0.6); }
+  .btn { font-size: calc(var(--u) * 1.5); padding: calc(var(--u) * 0.5) calc(var(--u) * 1); }
+
+  .hero {
+    align-items: flex-start;
+    justify-content: center;
+    text-align: center;
+    padding: calc(var(--u) * 7) calc(var(--u) * 2.5) calc(var(--ground-h) + var(--u) * 2);
+  }
+  .hero-text { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+  .logo { font-size: calc(var(--u) * 4.6); }
+  .logo-sub { font-size: calc(var(--u) * 1.4); letter-spacing: calc(var(--u) * 0.08); }
+  .headline { font-size: calc(var(--u) * 2.9); }
+  .lead { font-size: calc(var(--u) * 1.6); max-width: calc(var(--u) * 34); }
+
+  .mountain {
+    --mtn-w: calc(var(--u) * 46);
+    right: 50%;
+    transform: translateX(50%) scaleX(-1);
+  }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
 }

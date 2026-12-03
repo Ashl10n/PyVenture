@@ -31,3 +31,40 @@ func TestGroupByLevelEmpty(t *testing.T) {
 		t.Fatalf("harus slice kosong (bukan nil) agar JSON = [] : %#v", got)
 	}
 }
+
+func TestLevelFor(t *testing.T) {
+	cases := []struct {
+		xp, level  int
+		name       string
+		start, nxt int
+	}{
+		{0, 1, "Novice", 0, 151},
+		{150, 1, "Novice", 0, 151},
+		{151, 2, "Apprentice", 151, 301},
+		{450, 3, "Coder", 301, 451},
+		{751, 6, "Grandmaster", 751, 0},
+		{900, 6, "Grandmaster", 751, 0},
+	}
+	for _, c := range cases {
+		lv, name, start, next := LevelFor(c.xp)
+		if lv != c.level || name != c.name || start != c.start || next != c.nxt {
+			t.Errorf("LevelFor(%d) = %d %s %d %d, want %d %s %d %d", c.xp, lv, name, start, next,
+				c.level, c.name, c.start, c.nxt)
+		}
+	}
+}
+
+func TestChallengesOpenNeedsQuiz(t *testing.T) {
+	s := StageState{State: StateUnlocked, QuizRequired: true}
+	if s.ChallengesOpen() {
+		t.Fatal("tantangan harus terkunci sebelum kuis lulus")
+	}
+	s.QuizPassed = true
+	if !s.ChallengesOpen() {
+		t.Fatal("tantangan harus terbuka setelah kuis lulus")
+	}
+	s.State = StateLocked
+	if s.ChallengesOpen() {
+		t.Fatal("modul terkunci tidak boleh membuka tantangan")
+	}
+}

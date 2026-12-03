@@ -1,0 +1,284 @@
+/* =====================================================================
+   Adegan per soal (lib/scenes.js + ExpeditionScenery.jsx):
+   wilayah per modul, landmark per judul soal, cuaca per tingkat kesulitan.
+   ===================================================================== */
+
+/* ---------- Wilayah ---------- */
+.xp-trail.rg-desa {
+  --rg-far: rgba(127, 214, 164, 0.16);
+  --rg-mid: #1d4436;
+  --rg-near: #102a1d;
+  background:
+    radial-gradient(1px 1px at 14% 18%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 36% 10%, rgba(255, 255, 255, 0.45), transparent 60%),
+    radial-gradient(260px 90px at 80% 40%, rgba(255, 179, 120, 0.28), transparent 70%),
+    linear-gradient(180deg, #16213f 0%, #2b3a63 55%, #5a5378 100%);
+}
+
+.xp-trail.rg-kuil {
+  --rg-far: rgba(255, 190, 140, 0.16);
+  --rg-mid: #6a3b25;
+  --rg-near: #3d2116;
+  background:
+    radial-gradient(1px 1px at 60% 14%, rgba(255, 255, 255, 0.5), transparent 60%),
+    radial-gradient(1px 1px at 84% 22%, rgba(255, 255, 255, 0.4), transparent 60%),
+    radial-gradient(240px 100px at 15% 55%, rgba(255, 140, 80, 0.35), transparent 70%),
+    linear-gradient(180deg, #1d1631 0%, #46283f 55%, #7a4034 100%);
+}
+
+.xp-trail.rg-gua {
+  --rg-far: rgba(170, 140, 255, 0.13);
+  --rg-mid: #2a2453;
+  --rg-near: #15122c;
+  background:
+    radial-gradient(160px 70px at 70% 70%, rgba(120, 230, 220, 0.14), transparent 70%),
+    radial-gradient(140px 60px at 25% 80%, rgba(240, 130, 220, 0.12), transparent 70%),
+    linear-gradient(180deg, #0c0d1f 0%, #1b1740 55%, #2a2350 100%);
+}
+
+.xp-trail.rg-menara {
+  --rg-far: rgba(230, 237, 247, 0.1);
+  --rg-mid: #2b3a72;
+  --rg-near: #1a2452;
+  background:
+    radial-gradient(1px 1px at 22% 16%, rgba(255, 255, 255, 0.8), transparent 60%),
+    radial-gradient(1.3px 1.3px at 48% 8%, rgba(255, 255, 255, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 72% 20%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 90% 12%, rgba(255, 255, 255, 0.7), transparent 60%),
+    linear-gradient(180deg, #0a1230 0%, #1b2a5c 55%, #36488a 100%);
+}
+
+.xp-trail.rg-kastel {
+  --rg-far: rgba(190, 160, 255, 0.12);
+  --rg-mid: #2c1d48;
+  --rg-near: #171029;
+  background:
+    radial-gradient(1px 1px at 30% 14%, rgba(255, 255, 255, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 56% 8%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(1px 1px at 78% 18%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(200px 80px at 92% 10%, rgba(255, 120, 150, 0.16), transparent 70%),
+    linear-gradient(180deg, #120c22 0%, #2a1a40 55%, #42285a 100%);
+}
+
+/* Elemen latar */
+.xp-orb {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.xp-orb.is-sun { background: #ffc78a; opacity: 0.8; box-shadow: 0 0 30px 8px rgba(255, 190, 120, 0.25); }
+.xp-orb.is-sun.is-dusk { background: #ff9a5c; opacity: 0.7; }
+.xp-orb.is-moon { background: #f3efd8; opacity: 0.85; box-shadow: 0 0 16px 3px rgba(243, 239, 216, 0.2); }
+
+/* Di tujuan (landmark), pendaki berdiri di kirinya dengan jarak tetap */
+.xp-explorer.at-goal { transform: translate(calc(-92% - 14px), -88%); }
+.xp-trail.is-compact .xp-explorer.at-goal { transform: translate(calc(-92% - 10px), -88%); }
+.xp-house rect,
+.xp-house polygon { fill: #2a4a3c; }
+.xp-house .xp-window { fill: #ffd98a; }
+.xp-tree { fill: #163a2c; }
+.xp-pyramid { fill: rgba(120, 70, 50, 0.55); }
+.xp-obelisk { fill: #4e2b1c; }
+.xp-cactus { fill: none; stroke: #3b5a32; stroke-width: 3; stroke-linecap: round; }
+.xp-ceiling { fill: #26204a; }
+.xp-crystal polygon { fill: rgba(120, 230, 220, 0.55); }
+.xp-crystal.is-pink polygon { fill: rgba(240, 140, 220, 0.5); }
+.xp-crystal { animation: xp-glimmer 3s ease-in-out infinite; }
+.xp-far-tower rect,
+.xp-far-tower polygon { fill: rgba(150, 170, 230, 0.18); }
+.xp-cloud { fill: rgba(230, 237, 247, 0.1); }
+.xp-castle-far { fill: rgba(150, 120, 210, 0.16); }
+.xp-banner path { stroke: #9a86b8; stroke-width: 1.5; }
+.xp-banner polygon { fill: #ff7a59; }
+
+/* Jalur tetap terbaca di latar yang lebih terang */
+.xp-trail.rg-kuil .xp-path { stroke: rgba(255, 220, 170, 0.6); }
+.xp-trail.rg-gua .xp-path { stroke: rgba(150, 240, 230, 0.55); }
+
+/* ---------- Landmark ---------- */
+.xp-landmark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 52px;
+  transform: translate(-50%, -96%);
+}
+
+.xp-lm-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+  transition: filter 0.5s;
+}
+
+.xp-lm-flag {
+  position: absolute;
+  right: -10px;
+  top: -14px;
+  width: 15px;
+  height: 20px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.xp-landmark.is-planted .xp-lm-flag { opacity: 1; }
+
+.lm-stone { fill: #8c97ad; }
+.lm-dark { fill: #12111f; }
+.lm-roof { fill: #ff7a59; }
+.lm-roof-line { fill: none; stroke: #4a2618; stroke-width: 3; stroke-linecap: round; }
+.lm-roof-line.is-thin { stroke-width: 1.4; stroke: #3a1e14; }
+.lm-accent { fill: #ffb396; }
+.lm-wood { fill: #8a5532; }
+.lm-gold { fill: #f2c15a; }
+.lm-door { fill: #4a2f22; transition: opacity 0.5s; }
+.lm-paper { fill: #ecdcae; }
+.lm-roll { fill: #c9a86a; }
+.lm-ink { fill: none; stroke: #8a6a3a; stroke-width: 1.4; stroke-linecap: round; }
+.lm-ink.is-light { stroke: rgba(0, 0, 0, 0.35); }
+.lm-seal { fill: #d2453a; }
+.lm-glass { fill: rgba(200, 230, 255, 0.22); stroke: #cfe3f5; stroke-width: 1.2; }
+.lm-sand { fill: #e8c07a; }
+.lm-crystal { fill: rgba(120, 230, 220, 0.75); stroke: #c8fff8; stroke-width: 0.8; }
+.lm-crystal.is-alt { fill: rgba(240, 140, 220, 0.7); stroke: #ffd6f4; }
+.lm-shine { fill: none; stroke: rgba(255, 255, 255, 0.8); stroke-width: 1.2; stroke-linecap: round; }
+.lm-device { fill: #26324d; stroke: #8c97ad; stroke-width: 1; }
+.lm-key { fill: #8c97ad; }
+.lm-fire { fill: #ffb347; animation: xp-flicker 0.9s ease-in-out infinite; }
+.lm-banner { fill: #ff7a59; stroke: #e6edf7; stroke-width: 1; }
+.lm-rune {
+  fill: none;
+  stroke: #3d4558;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.5s;
+}
+
+/* Cahaya landmark: redup sebelum tiba, menyala saat tujuan tercapai */
+.lm-glow { fill: #ffe7a3; opacity: 0.18; transition: opacity 0.5s; }
+.xp-landmark.is-planted .lm-glow { opacity: 1; animation: xp-flicker 1.6s ease-in-out infinite; }
+.xp-landmark.is-planted .lm-door { opacity: 0.15; }
+.xp-landmark.is-planted .lm-rune { stroke: #9ff5ff; }
+.xp-landmark.is-planted .xp-lm-art { filter: drop-shadow(0 0 8px rgba(255, 220, 140, 0.55)); }
+
+/* Peti terbuka */
+.lm-lid {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.xp-landmark.is-planted .lm-lid { transform: rotate(-28deg) translate(-2px, -2px); }
+
+/* Jam pasir: pasir atas habis saat tiba */
+.lm-sand-top { transform-box: fill-box; transform-origin: 50% 100%; transition: transform 0.8s; }
+.xp-landmark.is-planted .lm-sand-top { transform: scaleY(0.15); }
+
+/* ---------- Cuaca ---------- */
+.xp-weather {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.xp-weather i {
+  position: absolute;
+  width: calc(4px * var(--s, 1));
+  height: calc(4px * var(--s, 1));
+  border-radius: 50%;
+  opacity: 0;
+  animation: xp-fall 6s linear infinite;
+}
+
+.xp-weather.is-salju i { background: rgba(240, 246, 255, 0.85); }
+.xp-weather.is-daun i { background: #8fd07a; border-radius: 0 60% 0 60%; }
+.xp-weather.is-daun i:nth-child(3n) { background: #f0b45a; }
+.xp-weather.is-kelopak i { background: #ffb3d1; border-radius: 60% 0 60% 0; }
+.xp-weather.is-pasir i {
+  width: calc(6px * var(--s, 1));
+  height: 1.6px;
+  background: rgba(240, 200, 140, 0.8);
+  animation-name: xp-gust;
+}
+.xp-weather.is-awan i {
+  width: calc(26px * var(--s, 1));
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(230, 237, 247, 0.35);
+  animation-name: xp-gust;
+}
+.xp-weather.is-debu i {
+  background: rgba(160, 250, 240, 0.85);
+  box-shadow: 0 0 4px rgba(160, 250, 240, 0.8);
+  animation-name: xp-rise;
+}
+
+/* Medium berangin: partikel lebih cepat. Hard badai: lebat, langit lebih gelap, kilat. */
+.xp-weather.is-angin i { animation-duration: 4s; }
+.xp-weather.is-badai i { animation-duration: 2.4s; }
+
+.xp-trail.wx-badai .xp-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(5, 8, 20, 0.35), transparent 70%);
+}
+
+.xp-trail.wx-badai.rg-gunung .xp-scene::after,
+.xp-trail.wx-badai.rg-kuil .xp-scene::after,
+.xp-trail.wx-badai.rg-menara .xp-scene::after {
+  animation: xp-lightning 7s ease-in-out infinite;
+}
+
+@keyframes xp-fall {
+  0% { opacity: 0; transform: translate(0, -30px) rotate(0); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-40px, 120px) rotate(240deg); }
+}
+
+@keyframes xp-gust {
+  0% { opacity: 0; transform: translate(60px, 0); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-260px, 18px); }
+}
+
+@keyframes xp-rise {
+  0% { opacity: 0; transform: translate(0, 30px); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(10px, -50px); }
+}
+
+@keyframes xp-glimmer {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+
+@keyframes xp-lightning {
+  0%, 88%, 92%, 100% { background-color: transparent; }
+  89%, 91% { background-color: rgba(230, 240, 255, 0.18); }
+}
+
+@media (max-width: 640px) {
+  .xp-landmark {
+    width: 34px;
+    height: 39px;
+  }
+
+  .xp-dest {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-weather {
+    display: none;
+  }
+}

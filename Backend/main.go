@@ -12,11 +12,14 @@ import (
 
 	_ "github.com/lib/pq"
 
+	"pyventure/internal/achievement"
 	"pyventure/internal/auth"
+	"pyventure/internal/competition"
 	"pyventure/internal/config"
 	"pyventure/internal/course"
 	"pyventure/internal/learning"
 	"pyventure/internal/mailer"
+	"pyventure/internal/quiz"
 )
 
 func main() {
@@ -41,29 +44,59 @@ func main() {
 	}
 	cancel()
 
-	authSvc := &auth.Service{DB: db, Secret: []byte(cfg.JWTSecret), TTL: 72 * time.Hour, Mail: mailer.FromEnv()}
-	runner := &learning.PythonRunner{PythonBin: cfg.PythonBin, Timeout: cfg.RunTimeout, MaxOutput: 64 << 10}
+	mail, err := mailer.FromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+	authSvc := &auth.Service{DB: db, Secret: []byte(cfg.JWTSecret), TTL: 72 * time.Hour, Mail: mail, AdminEmail: cfg.IsAdmin}
+
+	runner := &learning.PythonRunner{PythonBin: cfg.PythonBin, Timeout: cfg.RunTimeout, MaxOutput: 64 << 10, MemoryMB: cfg.RunMemoryMB, Strict: cfg.IsProduction()}
+	checkCtx, cancelCheck := context.WithTimeout(context.Background(), 30*time.Second)
+	if err := runner.SelfCheck(checkCtx); err != nil {
+		if cfg.IsProduction() {
+			log.Fatal(err)
+		}
+		log.Printf("PERINGATAN: %v", err)
+	}
+	cancelCheck()
+	log.Printf("APP_ENV=%s, sandbox: %s, email: %s", cfg.Env, runner.Isolation(), cfg.MailProvider)
 	judge := learning.NewJudge(runner, cfg.MaxConcurrent) // dipakai bersama Learning & Kompetisi
 	learningRepo := &learning.Repo{DB: db}
 	courseRepo := &course.Repo{DB: db}
-	learningH := learning.NewHandler(learningRepo, judge)
-	learningH.Gate = courseRepo // latihan di stage terkunci tidak bisa dibuka / dikerjakan
+	rewards := &achievement.Service{DB: db}
+
+	learningH := &learning.Handler{Repo: learningRepo, Judge: judge, Gate: courseRepo, Rewards: rewards}
 	courseH := &course.Handler{Repo: courseRepo}
+	quizH := &quiz.Handler{DB: db, Stages: courseRepo, Rewards: rewards}
+	competitionH := &competition.Handler{Repo: &competition.Repo{DB: db}, Learning: learningRepo, Judge: judge, IsAdmin: authSvc.IsAdmin}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
+	// Health check Render: server hidup DAN database bisa dihubungi.
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if err := db.PingContext(ctx); err != nil {
+			log.Printf("healthz: database tidak bisa dihubungi: %v", err)
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte("ok"))
+	})
 	mux.HandleFunc("POST /api/auth/register", authSvc.Register)
 	mux.HandleFunc("POST /api/auth/login", authSvc.Login)
 	mux.HandleFunc("POST /api/auth/verify", authSvc.Verify)
 	mux.HandleFunc("POST /api/auth/resend", authSvc.Resend)
+	mux.HandleFunc("POST /api/auth/forgot", authSvc.Forgot)
+	mux.HandleFunc("POST /api/auth/reset", authSvc.Reset)
 	learningH.Routes(mux, authSvc.Require)
 	courseH.Routes(mux, authSvc.Require)
-	// Kompetisi & Leaderboard ditunda: paket internal/competition dan migrations/postponed/
-	// disimpan, tinggal dipasang di sini lagi nanti.
+	quizH.Routes(mux, authSvc.Require)
+	competitionH.Routes(mux, authSvc.Require)
+	rewards.Routes(mux, authSvc.Require)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           cors(cfg.CORSOrigin, logRequests(mux)),
+		Handler:           cors(cfg.CORSOrigins, logRequests(rateLimit(defaultRateRules(), cfg.ClientIPHeader, compress(mux)))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      60 * time.Second, // harus > total waktu penilaian
@@ -71,15 +104,23 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// Saat redeploy, request yang sedang dinilai (mis. submission) dibiarkan selesai
+	// dulu: main menunggu Shutdown tuntas sebelum keluar.
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		log.Print("menerima sinyal berhenti, menyelesaikan request yang berjalan...")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("shutdown tidak bersih: %v", err)
+		}
 	}()
 
 	log.Printf("PyVenture API berjalan di :%s", cfg.Port)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	<-shutdownDone
 }

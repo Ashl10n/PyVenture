@@ -63,3 +63,28 @@ func TestNormalizeIgnoresTrailingWhitespace(t *testing.T) {
 		t.Fatalf("got %+v", res)
 	}
 }
+
+func TestRegexMode(t *testing.T) {
+	tests := []TestCase{{Input: "", Expected: `4\.0\n20\d\d`, Mode: ModeRegex, Description: "4.0 lalu tahun"}}
+	res, err := Grade(context.Background(), newRunner(), "print(4.0)\nprint(2026)\n", tests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != StatusAccepted {
+		t.Fatalf("got %+v", res)
+	}
+	if r := res.Results[0]; r.Expected != "" || r.Description == "" {
+		t.Fatalf("test regex harus menampilkan deskripsi, bukan pola: %+v", r)
+	}
+	res, _ = Grade(context.Background(), newRunner(), "print(4.0)\nprint('x2026')\n", tests)
+	if res.Status != StatusWrong {
+		t.Fatalf("regex harus cocok untuk SELURUH output: %+v", res)
+	}
+}
+
+func TestInvalidRegexIsServerError(t *testing.T) {
+	_, err := Grade(context.Background(), newRunner(), "print(1)", []TestCase{{Expected: "(", Mode: ModeRegex}})
+	if err == nil {
+		t.Fatal("regex tidak valid harus menjadi error, bukan verdict user")
+	}
+}

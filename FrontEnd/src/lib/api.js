@@ -1,58 +1,16 @@
-// src/lib/api.js — jembatan React <-> backend Go (auth.go)
+// src/lib/api.js — jembatan React <-> backend Go. Semua data & penilaian ada di server.
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+// Garis miring di akhir dibuang supaya `${API_URL}${path}` tidak menjadi "//api/...".
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8080").replace(/\/+$/, "");
 const SESSION_KEY = "pyventure_session";
 
-async function post(path, body) {
-  let res;
-  try {
-    res = await fetch(`${API_URL}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new Error("Tidak bisa terhubung ke server. Pastikan backend Go sudah berjalan.");
-  }
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || "Terjadi kesalahan pada server.");
-    err.status = res.status; // mis. 403 = email belum diverifikasi
-    throw err;
-  }
-  return data;
-}
-
+/* ---------- Sesi (token JWT) ---------- */
 // remember = true  -> localStorage   (tetap login setelah browser ditutup)
 // remember = false -> sessionStorage (hilang saat tab ditutup)
 function saveSession(data, remember) {
   clearSession();
   const store = remember ? localStorage : sessionStorage;
   store.setItem(SESSION_KEY, JSON.stringify({ token: data.token, user: data.user }));
-}
-
-// Register TIDAK langsung login: backend mengirim kode 6 digit ke email,
-// lalu user harus memasukkannya di halaman /verify.
-export function register({ username, email, password }) {
-  return post("/api/auth/register", { username, email, password });
-}
-
-// Kode benar -> backend mengirim { token, user }, jadi user langsung login.
-export async function verifyEmail({ email, code }, remember = true) {
-  const data = await post("/api/auth/verify", { email, code });
-  saveSession(data, remember);
-  return data;
-}
-
-export function resendCode(email) {
-  return post("/api/auth/resend", { email });
-}
-
-export async function login({ email, password }, remember = true) {
-  const data = await post("/api/auth/login", { email, password });
-  saveSession(data, remember);
-  return data;
 }
 
 export function getSession() {
@@ -64,54 +22,120 @@ export function getSession() {
   }
 }
 
+// Hanya untuk menyembunyikan menu admin; server tetap menolak non-admin (403).
+export const isAdmin = () => Boolean(getSession()?.user?.is_admin);
+
 export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_KEY);
 }
 
-// Pakai ini untuk endpoint yang dilindungi auth.Require di backend.
-// Kalau server menjawab 401 (token kedaluwarsa/tidak valid), sesi dihapus.
-export async function authFetch(path, options = {}) {
-  const session = getSession();
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-      Authorization: `Bearer ${session?.token ?? ""}`,
-    },
-  });
-  if (res.status === 401) clearSession();
-  return res;
-}
+/* ---------- Request ---------- */
+// Melempar Error dengan pesan dari backend; err.status = kode HTTP.
+// 401 (token kedaluwarsa/tidak valid) -> sesi dihapus dan user diarahkan ke /login.
+async function request(path, { method = "GET", body, auth = true } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (auth) headers.Authorization = `Bearer ${getSession()?.token ?? ""}`;
 
-// ---------- Endpoint Learning & Modul (semua butuh login) ----------
-// Tiap fungsi mengembalikan JSON dari backend, atau melempar Error
-// (pesannya dari backend) kalau gagal.
-async function api(path, options) {
-  const res = await authFetch(path, options);
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Tidak bisa terhubung ke server. Cek koneksi internetmu, lalu coba lagi.");
+  }
+
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Terjadi kesalahan pada server.");
+  if (!res.ok) {
+    if (auth && res.status === 401) {
+      clearSession();
+      window.location.assign("/login");
+    }
+    const fallback =
+      res.status === 429
+        ? "Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi."
+        : res.status >= 500
+          ? "Server sedang bermasalah. Coba lagi sebentar lagi."
+          : "Terjadi kesalahan pada server.";
+    const err = new Error(data.error || fallback);
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
-const withBody = (method, body) => ({ method, body: JSON.stringify(body) });
 
-export const getMap = () => api("/api/map");
-export const getProgress = () => api("/api/me/progress");
-export const getDashboard = () => api("/api/me/dashboard");
+const get = (path) => request(path);
+const post = (path, body) => request(path, { method: "POST", body: body ?? {} });
 
-export const getStage = (slug) => api(`/api/stages/${slug}`);
-export const getModule = (slug) => api(`/api/stages/${slug}/module`);
+/* ---------- Auth ---------- */
+// Register TIDAK langsung login: backend mengirim kode 6 digit ke email,
+// lalu user memasukkannya di halaman /verify.
+export const register = ({ username, email, password }) =>
+  request("/api/auth/register", { method: "POST", body: { username, email, password }, auth: false });
+
+export const resendCode = (email) =>
+  request("/api/auth/resend", { method: "POST", body: { email }, auth: false });
+
+export async function verifyEmail({ email, code }, remember = true) {
+  const data = await request("/api/auth/verify", { method: "POST", body: { email, code }, auth: false });
+  saveSession(data, remember);
+  return data;
+}
+
+// Lupa sandi: minta kode ke email, lalu kode + sandi baru -> langsung login.
+export const requestPasswordReset = (email) =>
+  request("/api/auth/forgot", { method: "POST", body: { email }, auth: false });
+
+export async function resetPassword({ email, code, password }, remember = true) {
+  const data = await request("/api/auth/reset", { method: "POST", body: { email, code, password }, auth: false });
+  saveSession(data, remember);
+  return data;
+}
+
+// 403 = sandi benar tetapi email belum diverifikasi.
+export async function login({ email, password }, remember = true) {
+  const data = await request("/api/auth/login", { method: "POST", body: { email, password }, auth: false });
+  saveSession(data, remember);
+  return data;
+}
+
+/* ---------- Modul, materi, progres ---------- */
+export const getMap = () => get("/api/map");
+export const getProgress = () => get("/api/me/progress");
+export const getLeaderboard = () => get("/api/leaderboard");
+
+export const getStage = (slug) => get(`/api/stages/${slug}`);
+export const getStageModule = (slug) => get(`/api/stages/${slug}/module`);
 export const saveNote = (sectionId, note) =>
-  api(`/api/sections/${sectionId}/note`, withBody("PUT", { note }));
-export const completeSection = (sectionId) =>
-  api(`/api/sections/${sectionId}/complete`, { method: "POST" });
+  request(`/api/sections/${sectionId}/note`, { method: "PUT", body: { note } });
+export const completeSection = (sectionId) => post(`/api/sections/${sectionId}/complete`);
 
-export const getExercise = (slug) => api(`/api/exercises/${slug}`);
-export const getExerciseContext = (slug) => api(`/api/exercises/${slug}/context`);
-export const runCode = (slug, code, stdin = "") =>
-  api(`/api/exercises/${slug}/run`, withBody("POST", { code, stdin }));
-export const submitCode = (slug, code) =>
-  api(`/api/exercises/${slug}/submit`, withBody("POST", { code }));
-export const nextHint = (slug) =>
-  api(`/api/exercises/${slug}/hints/next`, { method: "POST" });
+/* ---------- Kuis ---------- */
+export const getQuizStatus = (slug) => get(`/api/stages/${slug}/quiz`);
+export const startQuiz = (slug) => post(`/api/stages/${slug}/quiz/attempts`);
+// answers = { [questionId]: optionId }
+export const submitQuiz = (attemptId, answers) => post(`/api/quiz/attempts/${attemptId}/submit`, { answers });
+
+/* ---------- Tantangan ---------- */
+export const getExercise = (slug) => get(`/api/exercises/${slug}`);
+export const getExerciseContext = (slug) => get(`/api/exercises/${slug}/context`);
+export const runCode = (slug, code) => post(`/api/exercises/${slug}/run`, { code });
+export const submitCode = (slug, code) => post(`/api/exercises/${slug}/submit`, { code });
+export const getSolution = (slug) => get(`/api/exercises/${slug}/solution`);
+export const nextHint = (slug) => post(`/api/exercises/${slug}/hints/next`);
+
+/* ---------- Kompetisi ---------- */
+export const getCompetitions = () => get("/api/competitions");
+export const createCompetition = (data) => post("/api/competitions", data);
+export const getCompetition = (slug) => get(`/api/competitions/${slug}`);
+export const joinCompetition = (slug) => post(`/api/competitions/${slug}/join`);
+export const joinByCode = (code) => post("/api/competitions/join-code", { code });
+export const getProblemBank = () => get("/api/competitions/bank");
+export const getCompetitionLeaderboard = (slug) => get(`/api/competitions/${slug}/leaderboard`);
+export const runProblem = (slug, label, code, stdin) =>
+  post(`/api/competitions/${slug}/problems/${label}/run`, stdin === undefined ? { code } : { code, stdin });
+export const submitProblem = (slug, label, code) =>
+  post(`/api/competitions/${slug}/problems/${label}/submit`, { code });

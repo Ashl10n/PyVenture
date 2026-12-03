@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { verifyEmail, resendCode } from "../lib/api";
 import "./verifypage.css";
-import logoImg from "../assets/pyventure.png";
+
+const logoImg = "/pyventure.png"; // public/ (juga favicon & Navbar)
 
 const LENGTH = 6;
 const COOLDOWN = 60; // detik
@@ -193,7 +194,7 @@ export default function VerifyPage() {
           )}
 
           <button type="submit" className="verify-submit" disabled={loading}>
-                  {loading ? "Memeriksa…" : "Verifikasi"}
+                  {loading ? "Memeriksa…" : "Verifikasi!"}
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <path
                 d="M5 12h14M13 6l6 6-6 6"

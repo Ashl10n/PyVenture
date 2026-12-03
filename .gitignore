@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Binaries
+*.exe
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Binary Go hasil build di Linux/Mac (di Windows sudah tertangkap *.exe)
+Backend/pyventure
+*.test
+*.out
+
+# Log
+*.log
+
+# Editor / Claude Code lokal
+.vscode/
+.idea/
+.claude/settings.local.json

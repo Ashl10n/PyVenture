@@ -28,12 +28,16 @@ type Service struct {
 	Secret []byte
 	TTL    time.Duration
 	Mail   mailer.Sender // pengirim email kode verifikasi
+
+	// AdminEmail: apakah email ini admin (ADMIN_EMAILS). nil = tidak ada admin.
+	AdminEmail func(email string) bool
 }
 
 type User struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	Email    string `json:"email"`
+	IsAdmin  bool   `json:"is_admin"` // hanya untuk tampilan; server tetap memeriksa di tiap request
 }
 
 type authResponse struct {
@@ -98,7 +102,7 @@ func (s *Service) Register(w http.ResponseWriter, r *http.Request) {
 	// Akun dibuat tapi BELUM login: token baru diberikan setelah kode diverifikasi.
 	// Kalau email gagal terkirim, akun tetap ada dan user bisa menekan "Kirim ulang kode".
 	if err := s.sendCode(r.Context(), u.ID, u.Email); err != nil {
-		log.Printf("kirim kode verifikasi gagal untuk %s: %v", u.Email, err)
+		log.Printf("kirim kode verifikasi gagal (user %s): %v", u.ID, err)
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{
 		"email":           u.Email,
@@ -149,6 +153,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) respondWithToken(w http.ResponseWriter, status int, u User) {
+	u.IsAdmin = s.AdminEmail != nil && s.AdminEmail(u.Email)
 	now := time.Now()
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
 		Subject:   u.ID,
@@ -184,6 +189,18 @@ func (s *Service) Require(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, claims.Subject)))
 	})
+}
+
+// IsAdmin memeriksa (dari database, bukan dari token) apakah user yang sedang
+// login termasuk ADMIN_EMAILS. Dicek per request, jadi mencabut admin cukup
+// dengan mengubah env lalu restart.
+func (s *Service) IsAdmin(ctx context.Context) bool {
+	if s.AdminEmail == nil {
+		return false
+	}
+	var email string
+	err := s.DB.QueryRowContext(ctx, `SELECT email FROM profiles WHERE id = $1`, UserID(ctx)).Scan(&email)
+	return err == nil && s.AdminEmail(email)
 }
 
 // UserID mengambil id user yang sudah diverifikasi middleware Require.

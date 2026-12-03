@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+pyventure
+pyventure.exe
+*_test.go
+*.md
+migrations
+.git

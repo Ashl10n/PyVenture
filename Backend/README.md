@@ -1,53 +1,159 @@
 # PyVenture Backend (Go)
 
-Fokus saat ini: **Peta Level/Stage**, **Modul** (materi + catatan), dan **Learning** (studi kasus Python
-dengan penilaian otomatis). Kompetisi & Leaderboard ditunda.
+Semua data dan penilaian ada di sini: modul + materi, kuis pilihan ganda, tantangan coding
+(dinilai strict), poin/EXP + penalti, badge, leaderboard, dan kompetisi.
 
 ## Menjalankan
-1. Jalankan SQL di `migrations/` berurutan lewat Supabase SQL Editor:
-   `000` (lewati jika `profiles` sudah ada), `001`, `002`, `003`, `006`, `007`, `008`, `009`.
-   Yang sudah pernah dijalankan boleh dilewati.
-   File di `migrations/postponed/` (kompetisi) TIDAK perlu dijalankan.
-2. Isi environment variable `DATABASE_URL` dan `JWT_SECRET` (lihat `.env.example`).
+1. Jalankan SQL berurutan lewat Supabase SQL Editor (yang sudah pernah dijalankan boleh dilewati):
+   - migrasi: `000` (lewati jika `profiles` sudah ada), `001`, `002`, `003`, `006`, `007`, `008`, `009`, `010`, `011`, `012`, `013`, `014`, `015`, `016`;
+   - konten: file di `migrations/seed/` (urutan ada di `migrations/seed/README.md`).
+2. Salin `.env.example` menjadi `.env` lalu isi `DATABASE_URL` dan `JWT_SECRET`.
+   Server **tidak** membaca file `.env` sendiri: muat dulu ke shell, mis. di Git Bash
+   `set -a; source .env; set +a`, atau set variabelnya di run configuration editor.
 3. `go mod tidy` lalu `go run .`
-   Di Windows, backend memakai perintah `python` (bukan `python3`); ganti dengan `PYTHON_BIN` jika perlu
-   (mis. `py`). Pengukuran memori di panel Terminal hanya tersedia di Linux; di Windows nilainya 0
-   (tampilkan "-" di UI).
-4. Tes: `go test ./...` (butuh `python3` terpasang)
+   Di Windows, ganti `PYTHON_BIN` dengan `python` atau `py`. Pengukuran memori di panel
+   Terminal hanya tersedia di Linux; di Windows nilainya 0 (tampilkan "-" di UI).
+4. Tes: `go test ./...` (butuh `python3` terpasang).
 
-## Endpoint (semua kecuali auth butuh header `Authorization: Bearer <token>`)
+## Endpoint
+Semua kecuali `/api/auth/*` butuh header `Authorization: Bearer <token>`.
+
 | Method | Path | Fungsi |
 |---|---|---|
-| POST | /api/auth/register, /api/auth/login | akun + JWT |
-| GET | /api/map | peta belajar: level -> stage + status locked/unlocked/completed |
-| GET | /api/stages/{slug} | halaman stage: daftar studi kasus (403 jika terkunci) |
-| GET | /api/stages/{slug}/module | materi stage: sub-materi, status baca, catatan milikmu |
-| PUT | /api/sections/{id}/note | simpan catatan `{"note": "..."}` (tombol Save) |
+| POST | /api/auth/register, /login, /verify, /resend | akun + JWT (verifikasi email kode 6 digit) |
+| POST | /api/auth/forgot, /reset | lupa sandi: kode 6 digit ke email, lalu `{email, code, password}` -> sandi baru + login |
+| GET | /api/map | peta: level -> modul + status locked/unlocked/completed |
+| GET | /api/stages/{slug} | modul: info, status kuis, daftar tantangan (E1..H1) + statusnya |
+| GET | /api/stages/{slug}/module | materi modul (Markdown), status baca, catatan milikmu |
+| PUT | /api/sections/{id}/note | simpan catatan `{"note": "..."}` |
 | POST | /api/sections/{id}/complete | tandai sub-materi sudah dibaca |
-| GET | /api/me/progress | total XP, latihan selesai, stage selesai, stage berikutnya |
-| GET | /api/exercises/{slug} | isi halaman eksekusi kode: soal, format masukan/keluaran, contoh, hint yang sudah dibuka |
-| GET | /api/exercises/{slug}/context | header halaman: track, Bab, kode challenge (E3), chip E1/E2/E3/M1 + statusnya |
-| POST | /api/exercises/{slug}/run | tombol Jalankan Kode: `{"code": "...", "stdin": "..."}` (stdin opsional), tidak dinilai/disimpan; hasil: stdout, stderr, time_ms, memory_kb |
-| POST | /api/exercises/{slug}/submit | tombol Submit Solusi: dinilai terhadap semua test dan disimpan |
-| POST | /api/exercises/{slug}/hints/next | tombol Hint Clue: buka satu hint lagi (maks 3) |
-(Detail/run/submit/hint mengembalikan 403 jika stage atau challenge-nya masih terkunci.)
-| GET | /api/exercises?difficulty= | daftar semua latihan (versi lama) |
+| GET | /api/stages/{slug}/quiz | status kuis modul (lulus?, skor, percobaan berjalan) |
+| POST | /api/stages/{slug}/quiz/attempts | mulai/lanjutkan kuis: soal acak dari bank soal, tanpa kunci |
+| POST | /api/quiz/attempts/{id}/submit | `{"answers": {"<question_id>": <option_id>}}` -> nilai + pembahasan |
+| GET | /api/exercises/{slug} | soal tantangan, format I/O, contoh, aturan kode, hint, progres |
+| GET | /api/exercises/{slug}/context | header halaman editor: modul + chip E1/E2/M1/H1 |
+| POST | /api/exercises/{slug}/run | Jalankan Kode `{"code", "stdin"?}`: tidak dinilai/disimpan |
+| POST | /api/exercises/{slug}/submit | Submit Solusi: cek aturan, nilai semua test, simpan, poin, badge |
+| GET | /api/exercises/{slug}/solution | pembahasan + kunci jawaban (403 sebelum pernah gagal/selesai) |
+| POST | /api/exercises/{slug}/hints/next | buka satu hint lagi |
+| GET | /api/me/progress | dashboard: XP, level, modul selesai/berikutnya, semua badge |
+| GET | /api/leaderboard | top 10 + posisimu (skor = XP x 10) |
+| GET, POST | /api/competitions | daftar kompetisi (private hanya untuk pembuat/peserta) / buat kompetisi (**hanya admin**, `ADMIN_EMAILS`) lengkap: jadwal, durasi, aturan, soal (bank / buat sendiri), hadiah XP per peringkat |
+| GET | /api/competitions/bank | (hanya admin) bank soal untuk kompetisi: tantangan modul, soal kompetisi, soal buatanmu |
+| POST | /api/competitions/join-code | `{"code": "ABCD2345"}` ikut kompetisi publik/private lewat kode undangan -> `{slug}` |
+| GET | /api/competitions/{slug} | detail; soal muncul setelah kompetisi dimulai |
+| POST | /api/competitions/{slug}/join | ikut kompetisi publik |
+| POST | /api/competitions/{slug}/problems/{label}/run, /submit | jalankan contoh / submit (hanya saat berjalan) |
+| GET | /api/competitions/{slug}/leaderboard | peringkat (nama + poin) + posisimu; dibekukan di masa freeze (`frozen: true`) |
 
-## Aturan peta
-- Urutan stage = (nomor level, posisi stage). Stage pertama selalu terbuka.
-- Stage berikutnya terbuka setelah stage sebelumnya **selesai**.
-- Stage selesai = semua studi kasusnya accepted (jika tidak ada studi kasus: semua sub-materi ditandai).
-- Membaca materi tidak membuka stage; hanya menyelesaikan studi kasus.
-- Di dalam stage (Bab), challenge berurutan per tingkat: E (beginner) -> M (intermediate) -> H (advanced),
-  lalu urutan latihan. Challenge pertama yang belum accepted = `current`, sisanya `locked`.
-- XP diberikan sekali per studi kasus pada accepted pertama (10/20/30/40 per level).
+## Aturan penilaian (SISTEM BADGE DAN NILAI)
+- **Kunci**: modul pertama terbuka; modul berikutnya terbuka setelah modul sebelumnya selesai
+  (kuis lulus + 6/6 tantangan Success). Tantangan terkunci sampai kuis modul lulus, lalu
+  dikerjakan berurutan E -> M -> H.
+- **Kuis**: 5 soal acak dari bank soal modul, lulus jika benar >= 3, percobaan tidak dibatasi,
+  2 poin per soal benar dari percobaan yang lulus. Kuis yang sudah lulus tidak bisa diulang.
+- **Tantangan (strict)**:
+  - Aturan kode ("Wajib menggunakan ..." / "Tidak boleh ...") dicek sebelum dijalankan.
+    Komentar dan isi string tidak dihitung, dan spasi diabaikan (`print( "5" )` = `print("5")`).
+    Pelanggaran = `rule_violation`.
+  - Output dibandingkan persis (spasi di ujung baris diabaikan), atau dengan regex bila
+    `test_cases.match_mode = 'regex'` (mis. tahun berjalan).
+  - Benar di submit pertama = poin penuh (10/30/50). Pernah gagal (termasuk `rule_violation`,
+    syntax error) = -30% flat (7/21/35). Poin diberikan sekali; setelah selesai, submit
+    berikutnya tidak mengubah progres.
+  - Pembahasan + kunci jawaban baru terbuka setelah gagal minimal sekali atau sudah selesai.
+- **Level**: 150 EXP per level (Novice, Apprentice, Coder, Expert, Master, Grandmaster), tidak pernah turun.
+- **Badge** diberikan otomatis setelah submit tantangan / kuis (logika di `internal/achievement`).
+- **Leaderboard**: skor = EXP x 10; seri -> badge lebih banyak -> aktivitas terakhir lebih awal.
+- **Kompetisi**: benar = seluruh bobot soal, salah = 0, tiap soal dinilai sekali; seri -> selesai lebih cepat.
+  Papan peringkat dibekukan 60 menit terakhir (kompetisi < 2 jam: separuh durasi); setelah selesai tampil hasil asli
+  dan XP hadiah (wajib menurun per peringkat) otomatis masuk ke XP pemenang yang poinnya > 0.
+  Soal buatan sendiri cukup berisi input test + solusi referensi; output yang benar dihitung server.
 
 ## Menambah konten sendiri
-Level, stage, sub-materi (Markdown), dan studi kasus saat ini diisi lewat SQL
-(contoh lengkap di `migrations/007_seed_curriculum.sql`).
+Modul, materi (Markdown), kuis, tantangan + test case, dan kompetisi diisi lewat SQL.
+Lihat contoh lengkap di `migrations/seed/`.
+
+## Mode penilaian kode
+- Program biasa (Modul 1): dinilai dari stdout (`match_mode` `exact` / `regex`).
+- **Mode fungsi** (Modul 2–6, kompetisi; `match_mode = 'function'`): `test_cases.input` berisi pemanggilan,
+  mis. `ganjil_genap(4)`. Sandbox menjalankan kode user, memanggil ekspresi itu, lalu mengirim nilai
+  return dalam bentuk kanonik. Go membandingkannya dengan `expected_output`. Jawaban yang hanya mencetak
+  (`print`) mendapat pesan "tidak me-return nilainya". Detail: [migrations/seed/README.md](migrations/seed/README.md).
 
 ## Catatan keamanan (penting)
-`PythonRunner` menjalankan kode user langsung di server: ada timeout, batas output, env bersih,
-dan batas eksekusi paralel, tetapi BUKAN sandbox penuh (kode user masih bisa membaca file /
-membuka jaringan). Untuk publik, jalankan di container tanpa jaringan dengan batas
-memori/CPU, atau ganti `CodeRunner` dengan sandbox/Pyodide.
+Kode user dijalankan `PythonRunner` dengan sandbox berlapis, tanpa Docker:
+1. **Batas kernel** ([sandbox_boot.py](internal/learning/sandbox_boot.py)): memori (`RUN_MEMORY_MB`),
+   waktu CPU, ukuran file 1 MB, maks 64 file terbuka, dan tidak bisa membuat proses baru.
+2. **Audit hook Python**: memblokir jaringan, `subprocess`/`os.system`/`fork`/`exec`, `ctypes`,
+   dan akses file di luar folder kerja sementara (membaca hanya boleh di folder library Python).
+   Jadi `.env`, `/etc/*`, dan `/proc/*/environ` tidak bisa dibaca.
+3. **Isolasi proses Linux** ([sandbox_linux.go](internal/learning/sandbox_linux.go)): jika server
+   berjalan sebagai root (seperti di [Dockerfile](Dockerfile)), proses user diturunkan ke user
+   `nobody`. Jika platform mengizinkan, proses user juga dijalankan tanpa jaringan (network namespace).
+   Kalau platform menolak, runner otomatis turun ke tingkat berikutnya dan mencatatnya di log.
+
+Saat start, server menjalankan **self-check** (mencoba membaca file sistem, membuka socket,
+menjalankan subprocess / `_posixsubprocess.fork_exec`, dan memastikan kode user tidak berjalan
+sebagai root). Di production, server menolak start jika ada yang lolos, dan juga menolak
+menjalankan kode user sebagai root tanpa isolasi proses (jika container tidak mengizinkan
+turun ke user `nobody`, server gagal start alih-alih diam-diam memakai sandbox yang lemah). Tingkat
+isolasi yang aktif dicetak di log: `sandbox: ...`.
+
+**Rate limit** (per IP, atau per user untuk run/submit; di memori, per instance): login 10/menit,
+daftar 5 lalu 1 per 2 menit, verifikasi & reset sandi 10 lalu 1 per 30 detik, kirim ulang kode
+3/menit per IP + 5 lalu 1 per jam per email, run/submit 15 lalu 1 per 4 detik per user, semua API
+120 lalu 4/detik per IP. IP klien dibaca dari `CLIENT_IP_HEADER` (production default
+`True-Client-IP` dari Cloudflare di depan Render; `X-Forwarded-For` tidak dipakai karena bisa
+dipalsukan). Jika header itu tidak ada, log mencetak peringatan sekali.
+
+Batasan: sandbox ini cukup untuk menahan kode iseng di platform belajar (~100 user), tetapi
+tidak sekuat container/VM terpisah. Untuk skala besar/publik luas, jalankan eksekusi kode
+di layanan terpisah. Di macOS, batas memori tidak ditegakkan (keterbatasan OS).
+
+## Deploy production (gratis: Render + Brevo + Supabase)
+Render free: 512 MB RAM, 0.1 CPU, tidur setelah 15 menit tanpa traffic (request pertama
+setelahnya ±1 menit), dan **memblokir port SMTP**, jadi email dikirim lewat HTTP API Brevo
+(gratis 300 email/hari).
+
+0. **Supabase**: jalankan migrasi lalu seed (lihat *Menjalankan* di atas). Checklist:
+   - [ ] migrasi `000`–`016` (tidak ada `004`/`005`, keduanya sudah dihapus);
+   - [ ] **`015_kunci_data_api.sql` wajib**: mengunci semua tabel dari Data API Supabase (tanpa ini,
+     `profiles.password_hash` bisa dibaca siapa pun yang punya anon key). Jalankan ulang setiap kali
+     menambah tabel baru. Cek: query di akhir file 015 harus kosong;
+   - [ ] seed `00_hapus_kurikulum_contoh.sql` (sekali), `stage1–6`, `learning1–6`, `quiz1–6`, `hints.sql`, `competition1.sql`;
+   - [ ] **jangan** jalankan `seed/competition2_uji.sql` di produksi (membuat akun bot & kompetisi uji);
+   - [ ] `competition1.sql` berdurasi 24 jam sejak dijalankan: jalankan tepat sebelum kompetisi dibuka.
+1. **Brevo**: daftar di brevo.com, lalu *Senders, Domains & Dedicated IPs > Senders > Add a sender*
+   dan verifikasi alamat pengirim. Buat API key di *SMTP & API > API Keys*.
+2. **Render**: *New > Web Service*, hubungkan repo, set *Root Directory* = `Backend`,
+   *Language* = Docker, *Instance Type* = Free. Isi *Environment*:
+
+   | Env | Nilai |
+   |---|---|
+   | `DATABASE_URL` | connection string Supabase **Session pooler** (`...pooler.supabase.com:5432`, `sslmode=require`). Host *Direct connection* (`db.<ref>.supabase.co`) hanya IPv6 dan tidak bisa dijangkau dari Render. |
+   | `JWT_SECRET` | secret **baru**: `openssl rand -hex 32` |
+   | `CORS_ORIGIN` | URL frontend, mis. `https://pyventure.vercel.app` (koma untuk lebih dari satu) |
+   | `MAIL_PROVIDER` | `brevo` |
+   | `BREVO_API_KEY` | API key Brevo |
+   | `MAIL_FROM` | alamat pengirim yang sudah diverifikasi di Brevo |
+   | `ADMIN_EMAILS` | email akun admin (koma untuk lebih dari satu); hanya admin yang bisa membuat kompetisi |
+   | `RUN_MEMORY_MB` | opsional, default `128` (2 run × 128 MB + server muat di 512 MB) |
+   | `CLIENT_IP_HEADER` | opsional, default `True-Client-IP` |
+
+   `APP_ENV=production`, `PORT`, dan `PYTHON_BIN` sudah diatur di Dockerfile.
+   Di *Settings > Health Check Path* isi `/healthz` (juga mengecek koneksi database).
+3. **Vercel** (frontend): *Root Directory* = `FrontEnd`, *Framework* = Vite. Set env
+   `VITE_API_URL` ke URL Render (mis. `https://pyventure-api.onrender.com`, tanpa `/` di akhir)
+   untuk Production **dan** Preview; build Vercel sengaja gagal jika kosong atau bukan https.
+   URL Vercel yang dipakai harus tercantum persis di `CORS_ORIGIN` backend (tidak ada wildcard,
+   jadi URL preview acak tidak akan bisa login kecuali ditambahkan).
+4. Cek log Render: harus ada `sandbox: user nobody...` (bukan "tanpa isolasi") dan `email: brevo`. Lalu daftar akun baru dan
+   pastikan email kode masuk (cek juga folder spam).
+
+Dengan `APP_ENV=production`, server **menolak start** jika `JWT_SECRET` < 32 karakter/placeholder,
+`CORS_ORIGIN` bukan https atau masih localhost, `DATABASE_URL` memakai `sslmode=disable`,
+`MAIL_PROVIDER` masih `console`, atau self-check sandbox gagal.
+
+Karena hanya 0.1 CPU, start Python bisa lambat. Kalau jawaban benar sering kena "timeout",
+naikkan `RUN_TIMEOUT_SECONDS` (mis. ke 5).

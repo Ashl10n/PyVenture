@@ -1,0 +1,267 @@
+.pb-page {
+  --pb-brown: #3d1a0e;
+  --pb-brown-hover: #54261a;
+  --pb-ink: #fff;
+  --pb-dark: rgba(13, 24, 42, 0.62);
+  --pb-ok: #7fd6a4;
+  --pb-bad: #ff9c85;
+  --pb-sans: "Space Grotesk", "Segoe UI", Arial, sans-serif;
+  --pb-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 40px 16px;
+  background: linear-gradient(180deg, #36628f 0%, #2e4a70 50%, #272f42 100%);
+  font-family: var(--pb-sans);
+  color: var(--pb-ink);
+}
+
+.pb-page *,
+.pb-page *::before,
+.pb-page *::after {
+  box-sizing: border-box;
+}
+
+.pb-stage {
+  width: min(100%, 760px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ---------- Kartu (latar berbentuk V, sama seperti halaman hasil) ---------- */
+.pb-card {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  padding: 44px 56px 48px;
+  display: flex;
+  flex-direction: column;
+}
+
+.pb-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #aab5de 0%, #8498c8 28%, #2c5d91 100%);
+  clip-path: polygon(0 0, 50% 64px, 100% 0, 100% 100%, 0 100%);
+}
+
+.pb-pill {
+  align-self: center;
+  margin: 0;
+  padding: 10px 30px;
+  border-radius: 8px;
+  background: var(--pb-brown);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: 0 6px 16px rgba(20, 10, 6, 0.28);
+}
+
+.pb-quest {
+  align-self: center;
+  margin: 10px 0 0;
+  font-family: var(--pb-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #1f2540;
+  text-align: center;
+}
+
+/* ---------- Daftar test case ---------- */
+.pb-list {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.pb-item-title {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: 0 1px 2px rgba(20, 30, 60, 0.35);
+}
+
+.pb-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-family: var(--pb-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: none;
+  background: var(--pb-dark);
+}
+
+.pb-badge.is-ok {
+  color: var(--pb-ok);
+}
+
+.pb-badge.is-bad {
+  color: var(--pb-bad);
+}
+
+.pb-text {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-shadow: 0 1px 2px rgba(20, 30, 60, 0.35);
+}
+
+.pb-io {
+  margin: 10px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.pb-io > div {
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--pb-dark);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+}
+
+.pb-io > div.is-bad {
+  border-color: rgba(255, 156, 133, 0.55);
+}
+
+.pb-io dt {
+  font-family: var(--pb-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #aecbee;
+}
+
+.pb-io dd {
+  margin: 4px 0 0;
+}
+
+.pb-io pre,
+.pb-solution pre {
+  margin: 0;
+  font-family: var(--pb-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e6edf7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- Contoh solusi (disembunyikan dulu) ---------- */
+.pb-solution {
+  margin-top: 26px;
+  padding: 10px 14px;
+  background: var(--pb-dark);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+.pb-solution summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pb-solution summary::marker {
+  color: #ffb396;
+}
+
+.pb-solution pre {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #0a1424;
+  border-radius: 6px;
+}
+
+.pb-solution p {
+  margin: 8px 0 2px;
+  font-family: var(--pb-mono);
+  font-size: 10px;
+  color: #aecbee;
+}
+
+/* ---------- Tombol ---------- */
+.pb-actions {
+  position: relative;
+  margin-top: -18px;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.pb-btn {
+  width: 190px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--pb-brown);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.pb-btn:hover {
+  background: var(--pb-brown-hover);
+}
+
+.pb-btn:active {
+  transform: translateY(1px);
+}
+
+.pb-btn:focus-visible,
+.pb-solution summary:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 560px) {
+  .pb-card {
+    padding: 36px 18px 44px;
+  }
+
+  .pb-card::before {
+    clip-path: polygon(0 0, 50% 48px, 100% 0, 100% 100%, 0 100%);
+  }
+
+  .pb-item-title {
+    font-size: 16px;
+  }
+
+  .pb-actions {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pb-btn {
+    width: min(100%, 250px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-btn {
+    transition: none;
+  }
+}

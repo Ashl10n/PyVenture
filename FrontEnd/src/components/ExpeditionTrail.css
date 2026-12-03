@@ -1,0 +1,501 @@
+/* ---------- Jalur Ekspedisi ---------- */
+.xp-trail {
+  --xp-ink: #e6edf7;
+  --xp-muted: #9fb0c9;
+  --xp-peach: #ffb396;
+  --xp-ember: #ff7a59;
+  --xp-ice: #7fb5e8;
+  --xp-good: #7fd6a4;
+  --xp-bad: #ff8f7a;
+
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(1px 1px at 12% 22%, rgba(255, 255, 255, 0.8), transparent 60%),
+    radial-gradient(1px 1px at 28% 12%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(1.4px 1.4px at 46% 26%, rgba(255, 255, 255, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 63% 10%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 78% 30%, rgba(255, 255, 255, 0.5), transparent 60%),
+    radial-gradient(1.2px 1.2px at 90% 14%, rgba(255, 255, 255, 0.75), transparent 60%),
+    radial-gradient(120px 60px at 92% 0%, rgba(255, 179, 150, 0.18), transparent 70%),
+    linear-gradient(180deg, #0b1830 0%, #12294a 55%, #1b3c63 100%);
+  color: var(--xp-ink);
+  font-family: "Space Grotesk", "Segoe UI", Arial, sans-serif;
+  overflow: hidden;
+}
+
+.xp-head {
+  position: absolute;
+  inset: 8px 12px auto 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.xp-label,
+.xp-count {
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.xp-label {
+  color: var(--xp-peach);
+}
+
+.xp-count {
+  color: var(--xp-muted);
+}
+
+.xp-dest {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--xp-ink);
+  opacity: 0.85;
+}
+
+.xp-skip {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(10, 20, 36, 0.6);
+  color: var(--xp-ink);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.xp-skip:hover,
+.xp-skip:focus-visible {
+  border-color: var(--xp-peach);
+  outline: none;
+}
+
+/* ---------- Pemandangan ---------- */
+.xp-scene {
+  position: relative;
+  height: 150px;
+}
+
+.xp-trail.is-compact .xp-scene {
+  height: 132px;
+}
+
+.xp-land {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.xp-ridge-far {
+  fill: var(--rg-far, rgba(127, 181, 232, 0.14));
+}
+
+.xp-ridge-mid {
+  fill: var(--rg-mid, #173356);
+}
+
+.xp-ridge-near {
+  fill: var(--rg-near, #0d2039);
+}
+
+.xp-snow {
+  fill: rgba(230, 237, 247, 0.85);
+}
+
+.xp-path {
+  fill: none;
+  stroke: rgba(255, 179, 150, 0.55);
+  stroke-width: 2;
+  stroke-dasharray: 2 7;
+  stroke-linecap: round;
+}
+
+.xp-base {
+  position: absolute;
+  width: 26px;
+  height: 7px;
+  transform: translate(-50%, -10%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 179, 150, 0.55), transparent 70%);
+}
+
+/* ---------- Pos (test case) ---------- */
+.xp-camp {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+}
+
+.xp-camp-dot {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: #10233f;
+  color: var(--xp-muted);
+  transition: background 0.3s, border-color 0.3s, color 0.3s, box-shadow 0.3s, transform 0.3s;
+}
+
+.xp-camp-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  color: var(--xp-muted);
+}
+
+.xp-camp.is-ok .xp-camp-dot {
+  background: radial-gradient(circle at 50% 60%, #ffcf6b 0%, #ff7a59 70%);
+  border-color: #ffd9cc;
+  color: #fff6e0;
+  box-shadow: 0 0 14px 3px rgba(255, 150, 90, 0.55);
+  animation: xp-pop 0.4s ease-out, xp-flicker 1.6s ease-in-out 0.4s infinite;
+}
+
+.xp-camp.is-ok .xp-camp-label {
+  color: var(--xp-peach);
+}
+
+.xp-camp.is-fail .xp-camp-dot {
+  background: #4a1a1a;
+  border-color: var(--xp-bad);
+  color: var(--xp-bad);
+  box-shadow: 0 0 12px 2px rgba(255, 110, 90, 0.4);
+  animation: xp-pop 0.4s ease-out;
+}
+
+.xp-camp.is-fail .xp-camp-label {
+  color: var(--xp-bad);
+}
+
+.xp-camp.is-skip {
+  opacity: 0.4;
+}
+
+.xp-camp.is-scout-ok .xp-camp-dot,
+.xp-camp.is-scout-fail .xp-camp-dot {
+  border-style: dashed;
+  animation: xp-pop 0.4s ease-out;
+}
+
+.xp-camp.is-scout-ok .xp-camp-dot {
+  border-color: var(--xp-good);
+  color: var(--xp-good);
+  background: rgba(127, 214, 164, 0.12);
+}
+
+.xp-camp.is-scout-fail .xp-camp-dot {
+  border-color: var(--xp-bad);
+  color: var(--xp-bad);
+  background: rgba(255, 143, 122, 0.12);
+}
+
+/* ---------- Puncak / tujuan ---------- */
+.xp-goal {
+  position: absolute;
+  z-index: 1;
+  width: 0;
+  height: 0;
+}
+
+.xp-summit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-22%, -100%);
+}
+
+.xp-flag-cloth {
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1), opacity 0.2s;
+}
+
+.xp-summit.is-planted .xp-flag-cloth {
+  transform: scaleX(1);
+  opacity: 1;
+  animation: xp-wave 1.4s ease-in-out 0.5s infinite;
+}
+
+/* ---------- Pendaki ---------- */
+.xp-explorer {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-92%, -88%);
+  transition: left 0.5s ease-in-out, top 0.5s ease-in-out, transform 0.5s ease-in-out;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.35));
+}
+
+.xp-explorer.is-jump {
+  transition: none;
+}
+
+.xp-explorer svg {
+  display: block;
+  overflow: visible;
+}
+
+.xp-leg,
+.xp-arm {
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+
+.xp-explorer.is-walk svg {
+  animation: xp-bob 0.32s ease-in-out infinite alternate;
+}
+
+.xp-explorer.is-walk .xp-leg-a {
+  animation: xp-step 0.32s ease-in-out infinite alternate;
+}
+
+.xp-explorer.is-walk .xp-leg-b {
+  animation: xp-step 0.32s ease-in-out infinite alternate-reverse;
+}
+
+.xp-explorer.is-idle svg,
+.xp-explorer.is-wait svg {
+  animation: xp-breathe 2.4s ease-in-out infinite;
+}
+
+.xp-lamp {
+  opacity: 0;
+}
+
+.xp-explorer.is-wait .xp-lamp {
+  opacity: 1;
+  animation: xp-flicker 0.9s ease-in-out infinite;
+}
+
+.xp-explorer.is-wait svg {
+  animation: xp-pack 0.7s ease-in-out infinite alternate;
+}
+
+.xp-explorer.is-slip svg {
+  animation: xp-slip 0.7s ease-out forwards;
+}
+
+.xp-explorer.is-cheer svg {
+  animation: xp-jump 0.55s ease-out 3;
+}
+
+.xp-explorer.is-cheer .xp-arm {
+  transform: rotate(-120deg);
+  transition: transform 0.3s;
+}
+
+.xp-explorer.is-blocked svg {
+  animation: xp-no 0.5s ease-in-out 2;
+}
+
+.xp-bubble {
+  position: absolute;
+  top: -12px;
+  right: -10px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--xp-bad);
+  color: #2a0d08;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ---------- Perayaan ---------- */
+.xp-sparks {
+  position: absolute;
+  z-index: 3;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.xp-sparks i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--xp-peach);
+  opacity: 0;
+  animation: xp-burst 1.1s ease-out forwards;
+}
+
+.xp-sparks i:nth-child(3n) {
+  background: var(--xp-ice);
+}
+
+.xp-sparks i:nth-child(4n) {
+  background: #fff3c4;
+  border-radius: 50%;
+}
+
+.xp-xp {
+  position: absolute;
+  left: -64px;
+  top: 24px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffe7a3;
+  text-shadow: 0 1px 6px rgba(255, 122, 89, 0.7);
+  animation: xp-float 1.6s ease-out forwards;
+}
+
+/* ---------- Narasi ---------- */
+.xp-msg {
+  margin: 0;
+  padding: 7px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(8, 16, 30, 0.72);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--xp-muted);
+}
+
+.xp-msg.is-good {
+  color: var(--xp-good);
+}
+
+.xp-msg.is-bad {
+  color: var(--xp-bad);
+}
+
+.xp-trail.is-shake .xp-scene {
+  animation: xp-shake 0.45s ease-in-out;
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes xp-step {
+  from { transform: rotate(-22deg); }
+  to { transform: rotate(22deg); }
+}
+
+@keyframes xp-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2px); }
+}
+
+@keyframes xp-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
+}
+
+@keyframes xp-pack {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+
+@keyframes xp-slip {
+  0% { transform: translate(0, 0) rotate(0); }
+  30% { transform: translate(-6px, 2px) rotate(-18deg); }
+  60% { transform: translate(-12px, 6px) rotate(-8deg); }
+  100% { transform: translate(-10px, 4px) rotate(-12deg); }
+}
+
+@keyframes xp-jump {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-9px); }
+}
+
+@keyframes xp-no {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+@keyframes xp-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+
+@keyframes xp-flicker {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+
+@keyframes xp-wave {
+  0%, 100% { transform: scaleX(1) skewY(0); }
+  50% { transform: scaleX(0.9) skewY(-6deg); }
+}
+
+@keyframes xp-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 1px); }
+  40% { transform: translate(4px, -1px); }
+  60% { transform: translate(-3px, 1px); }
+  80% { transform: translate(2px, 0); }
+}
+
+@keyframes xp-burst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(160deg); }
+}
+
+@keyframes xp-float {
+  0% { opacity: 0; transform: translateY(6px); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-22px); }
+}
+
+@media (max-width: 640px) {
+  .xp-scene {
+    height: 120px;
+  }
+
+  .xp-camp-dot {
+    width: 22px;
+    height: 22px;
+  }
+
+  .xp-camp-label {
+    font-size: 7.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-trail *,
+  .xp-trail.is-shake .xp-scene {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .xp-summit.is-planted .xp-flag-cloth {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+/* Di base camp pendaki berdiri tepat di atas titik (tidak bergeser ke kiri, supaya tidak terpotong). */
+.xp-explorer.at-base {
+  transform: translate(-30%, -88%);
+}
+
+/* Versi ringkas (halaman hasil): pendaki sedikit lebih kecil agar muat di puncak. */
+.xp-trail.is-compact .xp-explorer svg {
+  width: 27px;
+  height: 35px;
+}

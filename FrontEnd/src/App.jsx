@@ -1,42 +1,82 @@
 import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
+import Landing from "./Landing.jsx";
+import AuthPage from "./pages/authpage.jsx";
+import PageState from "./components/PageState.jsx";
+import { getProgress, getSession, getStage, isAdmin } from "./lib/api.js";
+import { useApi } from "./lib/useApi.js";
 
-/* ---------- Lazy-loaded pages (code-splitting) ---------- */
-const Landing = lazy(() => import("./Landing.jsx"));
-const AuthPage = lazy(() => import("./pages/authpage.jsx"));
+// Halaman pertama (landing & login) ikut bundle utama; sisanya dimuat saat dibuka
+// supaya kunjungan pertama lebih ringan.
 const VerifyPage = lazy(() => import("./pages/verifypage.jsx"));
+const ForgotPage = lazy(() => import("./pages/forgotpage.jsx"));
+const NotFoundPage = lazy(() => import("./pages/notfoundpage.jsx"));
 const DashboardPage = lazy(() => import("./pages/dashboardpage.jsx"));
 const LearningPage = lazy(() => import("./pages/learningpage.jsx"));
 const ModulePage = lazy(() => import("./pages/modulepage.jsx"));
+const QuizPage = lazy(() => import("./pages/quizpage.jsx"));
 const CodePage = lazy(() => import("./pages/codepage.jsx"));
 const ResultPage = lazy(() => import("./pages/resultpage.jsx"));
+const PembahasanPage = lazy(() => import("./pages/pembahasanpage.jsx"));
 const CompetitionPage = lazy(() => import("./pages/competitionpage.jsx"));
+const CompetitionWorkspace = lazy(() => import("./pages/competitionworkspace.jsx"));
+const CompetitionCreatePage = lazy(() => import("./pages/competitioncreate.jsx"));
+const CompetitionJoinPage = lazy(() => import("./pages/competitionjoin.jsx"));
 
-/* Loading fallback — ringan, tampil saat chunk sedang di-download */
-function PageLoader() {
-  return (
-    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh", color: "#aab5de" }}>
-      Memuat halaman…
-    </div>
-  );
+/* Semua halaman di dalamnya butuh login; tanpa sesi -> /login (lalu kembali ke sini). */
+function RequireAuth() {
+  const location = useLocation();
+  if (!getSession()?.token) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return <Outlet />;
+}
+
+/* /quest -> langsung ke langkah berikutnya: kuis modul yang belum lulus,
+   atau tantangan pertama yang belum selesai. */
+async function nextStep() {
+  const { current_stage: slug } = await getProgress();
+  if (!slug) return "/modul";
+  const stage = await getStage(slug);
+  if (stage.quiz_required && !stage.quiz_passed) return `/modul/${slug}/kuis`;
+  const current = stage.exercises.find((e) => e.state === "current");
+  return current ? "/quest/" + current.slug : "/modul/" + slug;
+}
+
+function QuestIndex() {
+  const { data: path, error } = useApi(nextStep, []);
+  if (path) return <Navigate to={path} replace />;
+  return <PageState error={error} backTo="/modul" backLabel="Ke Daftar Modul" />;
 }
 
 export default function App() {
   return (
-    <Suspense fallback={<PageLoader />}>
+    <Suspense fallback={<PageState />}>
       <Routes>
-        <Route path="/" element={<Landing />} />
+        {/* Sudah login -> langsung ke dashboard, tidak perlu lewat landing lagi. */}
+        <Route path="/" element={getSession()?.token ? <Navigate to="/dashboard" replace /> : <Landing />} />
         <Route path="/login" element={<AuthPage key="login" mode="login" />} />
         <Route path="/register" element={<AuthPage key="register" mode="register" />} />
         <Route path="/verify" element={<VerifyPage />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/modul" element={<LearningPage />} />
-        <Route path="/modul/:id" element={<ModulePage />} />
-        <Route path="/kompetisi" element={<CompetitionPage />} />
-        <Route path="/quest" element={<CodePage />} />
-        <Route path="/quest/success" element={<ResultPage mode="success" />} />
-        <Route path="/quest/failed" element={<ResultPage mode="failed" />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/lupa-sandi" element={<ForgotPage />} />
+
+        <Route element={<RequireAuth />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/modul" element={<LearningPage />} />
+          <Route path="/modul/:slug" element={<ModulePage />} />
+          <Route path="/modul/:slug/kuis" element={<QuizPage />} />
+          <Route path="/kompetisi" element={<CompetitionPage />} />
+          <Route
+            path="/kompetisi/baru"
+            element={isAdmin() ? <CompetitionCreatePage /> : <Navigate to="/kompetisi" replace />}
+          />
+          <Route path="/kompetisi/gabung/:code" element={<CompetitionJoinPage />} />
+          <Route path="/kompetisi/:slug" element={<CompetitionWorkspace />} />
+          <Route path="/quest" element={<QuestIndex />} />
+          <Route path="/quest/:slug" element={<CodePage />} />
+          <Route path="/quest/:slug/hasil" element={<ResultPage />} />
+          <Route path="/quest/:slug/pembahasan" element={<PembahasanPage />} />
+        </Route>
+
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Suspense>
   );

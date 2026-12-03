@@ -3,112 +3,78 @@ package learning
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
-	"strings"
 
 	"pyventure/internal/auth"
 	"pyventure/internal/httpx"
 )
 
-const (
-	maxCodeBytes  = 20_000
-	maxStdinBytes = 10_000
-)
-
-// Gate memutuskan apakah sebuah latihan boleh dibuka user (mis. stage-nya
-// sudah terbuka dan challenge sebelumnya sudah selesai). Diisi dari luar
-// (paket course) supaya learning tidak perlu tahu isi tabel level/stage.
-// Kalau nil, semua latihan terbuka.
+// Gate memutuskan apakah sebuah tantangan boleh dibuka user (modulnya terbuka,
+// kuis modul sudah lulus, dan tantangan sebelumnya sudah selesai). Diisi dari
+// paket course supaya learning tidak perlu tahu isi tabel stage/kuis.
 type Gate interface {
 	ExerciseUnlocked(ctx context.Context, userID string, exerciseID int) (bool, error)
 }
 
-type Handler struct {
-	Repo  *Repo
-	Judge *Judge
-	Gate  Gate
+// Rewarder memberi badge yang syaratnya baru terpenuhi; mengembalikan nama badge baru.
+type Rewarder interface {
+	Award(ctx context.Context, userID string) ([]string, error)
 }
 
-func NewHandler(repo *Repo, judge *Judge) *Handler {
-	return &Handler{Repo: repo, Judge: judge}
+type Handler struct {
+	Repo    *Repo
+	Judge   *Judge
+	Gate    Gate
+	Rewards Rewarder
 }
 
 // Routes mendaftarkan endpoint. protect = middleware JWT.
 func (h *Handler) Routes(mux *http.ServeMux, protect func(http.Handler) http.Handler) {
-	mux.Handle("GET /api/exercises", protect(http.HandlerFunc(h.List)))
 	mux.Handle("GET /api/exercises/{slug}", protect(http.HandlerFunc(h.Get)))
 	mux.Handle("POST /api/exercises/{slug}/run", protect(http.HandlerFunc(h.Run)))
 	mux.Handle("POST /api/exercises/{slug}/submit", protect(http.HandlerFunc(h.Submit)))
+	mux.Handle("GET /api/exercises/{slug}/solution", protect(http.HandlerFunc(h.Solution)))
 	mux.Handle("POST /api/exercises/{slug}/hints/next", protect(http.HandlerFunc(h.NextHint)))
 }
 
-// loadAllowed mengambil latihan berdasarkan slug di URL dan memastikan user
+// loadAllowed mengambil tantangan berdasarkan slug di URL dan memastikan user
 // boleh mengaksesnya. Respons error dikirim di sini; false = handler berhenti.
 func (h *Handler) loadAllowed(w http.ResponseWriter, r *http.Request) (*Exercise, bool) {
-	ex, err := h.Repo.BySlug(r.Context(), r.PathValue("slug"))
+	userID := auth.UserID(r.Context())
+	ex, err := h.Repo.BySlug(r.Context(), r.PathValue("slug"), userID)
 	if errors.Is(err, ErrNotFound) {
-		httpx.Error(w, http.StatusNotFound, "latihan tidak ditemukan")
+		httpx.Error(w, http.StatusNotFound, "tantangan tidak ditemukan")
 		return nil, false
 	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil latihan")
+		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil tantangan")
 		return nil, false
 	}
-	if h.Gate != nil {
-		ok, err := h.Gate.ExerciseUnlocked(r.Context(), auth.UserID(r.Context()), ex.ID)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "gagal memeriksa akses latihan")
-			return nil, false
-		}
-		if !ok {
-			httpx.Error(w, http.StatusForbidden, "challenge ini masih terkunci, selesaikan yang sebelumnya dulu")
-			return nil, false
-		}
+	ok, err := h.Gate.ExerciseUnlocked(r.Context(), userID, ex.ID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "gagal memeriksa akses tantangan")
+		return nil, false
+	}
+	if !ok {
+		httpx.Error(w, http.StatusForbidden, "tantangan ini masih terkunci: lulus kuis modul dan selesaikan tantangan sebelumnya dulu")
+		return nil, false
 	}
 	return ex, true
 }
 
-// decodeCode membaca {"code": "..."} dan memvalidasinya.
-func decodeCode(w http.ResponseWriter, r *http.Request, dst any, code func() string) bool {
-	if err := httpx.Decode(w, r, dst); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "body JSON tidak valid")
-		return false
-	}
-	c := code()
-	if strings.TrimSpace(c) == "" {
-		httpx.Error(w, http.StatusBadRequest, "kode tidak boleh kosong")
-		return false
-	}
-	if len(c) > maxCodeBytes {
-		httpx.Error(w, http.StatusBadRequest, "kode terlalu panjang (maks 20 KB)")
-		return false
-	}
-	return true
-}
-
-func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	difficulty := r.URL.Query().Get("difficulty")
-	switch difficulty {
-	case "", "beginner", "intermediate", "advanced":
-	default:
-		httpx.Error(w, http.StatusBadRequest, "difficulty harus beginner, intermediate, atau advanced")
-		return
-	}
-	items, err := h.Repo.List(r.Context(), auth.UserID(r.Context()), difficulty)
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil daftar latihan")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, items)
-}
-
-// Get: seluruh isi halaman eksekusi kode (soal, format I/O, contoh, hint yang sudah dibuka).
+// Get: seluruh isi halaman eksekusi kode (soal, format I/O, contoh, aturan, hint, progres).
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	ex, ok := h.loadAllowed(w, r)
 	if !ok {
 		return
 	}
-	hints, err := h.Repo.HintState(r.Context(), auth.UserID(r.Context()), ex.ID)
+	userID := auth.UserID(r.Context())
+	if err := h.Repo.MarkShown(r.Context(), userID, ex.ID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "gagal mencatat progres")
+		return
+	}
+	hints, err := h.Repo.HintState(r.Context(), userID, ex.ID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil hint")
 		return
@@ -117,63 +83,33 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, ex)
 }
 
-// Run = tombol "Jalankan Kode": jalankan apa adanya, tidak dinilai, tidak disimpan.
-// Tanpa "stdin", dipakai input contoh test pertama (lengkap dengan output yang diharapkan).
 func (h *Handler) Run(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Code  string  `json:"code"`
-		Stdin *string `json:"stdin"`
-	}
-	if !decodeCode(w, r, &req, func() string { return req.Code }) {
-		return
-	}
-	if req.Stdin != nil && len(*req.Stdin) > maxStdinBytes {
-		httpx.Error(w, http.StatusBadRequest, "input terlalu panjang (maks 10 KB)")
+	req, ok := DecodeCode(w, r)
+	if !ok {
 		return
 	}
 	ex, ok := h.loadAllowed(w, r)
 	if !ok {
 		return
 	}
-
-	resp := RunResponse{}
-	if req.Stdin != nil {
-		resp.Stdin = *req.Stdin
-	} else {
-		tests, err := h.Repo.TestCases(r.Context(), ex.ID)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "gagal mengambil contoh test")
-			return
-		}
-		for _, t := range tests {
-			if !t.Hidden {
-				exp := t.Expected
-				resp.Stdin, resp.Expected = t.Input, &exp
-				break
-			}
-		}
-	}
-
-	rr, err := h.Judge.Run(r.Context(), req.Code, resp.Stdin)
-	if errors.Is(err, ErrBusy) {
-		httpx.Error(w, http.StatusTooManyRequests, "server sedang sibuk menjalankan kode, coba lagi sebentar")
-		return
-	}
+	tests, err := h.Repo.TestCases(r.Context(), ex.ID)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal menjalankan kode")
+		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil contoh test")
 		return
 	}
-	resp.Stdout, resp.Stderr, resp.ExitCode = rr.Stdout, rr.Stderr, rr.ExitCode
-	resp.TimedOut, resp.TimeMs, resp.MemoryKB = rr.TimedOut, rr.DurationMs, rr.MemoryKB
+	resp, err := h.Judge.RunSample(r.Context(), req.Code, req.Stdin, tests)
+	if err != nil {
+		WriteRunError(w, err)
+		return
+	}
 	httpx.JSON(w, http.StatusOK, resp)
 }
 
-// Submit = tombol "Submit Solusi": dinilai terhadap semua test dan disimpan.
+// Submit = tombol "Submit Solusi": cek aturan kode, nilai terhadap semua test,
+// simpan, perbarui progres (penalti) dan badge.
 func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Code string `json:"code"`
-	}
-	if !decodeCode(w, r, &req, func() string { return req.Code }) {
+	req, ok := DecodeCode(w, r)
+	if !ok {
 		return
 	}
 	ex, ok := h.loadAllowed(w, r)
@@ -186,26 +122,56 @@ func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(tests) == 0 {
-		httpx.Error(w, http.StatusConflict, "latihan ini belum punya test case")
+		httpx.Error(w, http.StatusConflict, "tantangan ini belum punya test case")
 		return
 	}
 
-	res, err := h.Judge.Grade(r.Context(), req.Code, tests)
-	if errors.Is(err, ErrBusy) {
-		httpx.Error(w, http.StatusTooManyRequests, "server sedang sibuk menilai kode, coba lagi sebentar")
-		return
-	}
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "gagal menjalankan kode")
+	var res *SubmitResult
+	if v := ex.Rules.Check(req.Code); len(v) > 0 {
+		res = RuleViolation(v, len(tests))
+	} else if res, err = h.Judge.Grade(r.Context(), req.Code, tests); err != nil {
+		WriteRunError(w, err)
 		return
 	}
 
-	res.SubmissionID, err = h.Repo.SaveSubmission(r.Context(), auth.UserID(r.Context()), ex.ID, req.Code, res)
+	userID := auth.UserID(r.Context())
+	out, err := h.Repo.RecordSubmission(r.Context(), userID, ex, req.Code, res)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "gagal menyimpan submission")
 		return
 	}
+	res.Progress, res.FirstTry, res.NewlySolved = &out.Progress, out.FirstTry, out.NewlySolved
+	if res.Status == StatusAccepted {
+		res.Feedback = ex.FeedbackCorrect
+	} else {
+		res.Feedback = ex.FeedbackWrong
+	}
+	if out.NewlySolved {
+		// Badge gagal diberikan tidak membatalkan submission yang sudah tersimpan;
+		// syaratnya dihitung ulang pada submit/kuis berikutnya.
+		if res.NewBadges, err = h.Rewards.Award(r.Context(), userID); err != nil {
+			log.Printf("award badge: %v", err)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, res)
+}
+
+// Solution = halaman Pembahasan: terbuka setelah gagal submit minimal sekali atau sudah selesai.
+func (h *Handler) Solution(w http.ResponseWriter, r *http.Request) {
+	ex, ok := h.loadAllowed(w, r)
+	if !ok {
+		return
+	}
+	if !ex.Progress.SolutionUnlocked {
+		httpx.Error(w, http.StatusForbidden, "pembahasan terbuka setelah kamu mencoba submit tantangan ini")
+		return
+	}
+	s, err := h.Repo.Solution(r.Context(), ex)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil pembahasan")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, s)
 }
 
 // NextHint = tombol "Hint Clue": buka satu hint berikutnya.
@@ -214,16 +180,17 @@ func (h *Handler) NextHint(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.Repo.RevealNextHint(r.Context(), auth.UserID(r.Context()), ex.ID)
+	userID := auth.UserID(r.Context())
+	err := h.Repo.RevealNextHint(r.Context(), userID, ex.ID)
 	if errors.Is(err, ErrNoHints) {
-		httpx.Error(w, http.StatusConflict, "latihan ini belum punya hint")
+		httpx.Error(w, http.StatusConflict, "tantangan ini belum punya hint")
 		return
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "gagal membuka hint")
 		return
 	}
-	hints, err := h.Repo.HintState(r.Context(), auth.UserID(r.Context()), ex.ID)
+	hints, err := h.Repo.HintState(r.Context(), userID, ex.ID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "gagal mengambil hint")
 		return
