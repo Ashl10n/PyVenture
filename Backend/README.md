@@ -151,7 +151,24 @@ setelahnya ±1 menit), dan **memblokir port SMTP**, jadi email dikirim lewat HTT
 4. Cek log Render: harus ada `sandbox: user nobody...` (bukan "tanpa isolasi") dan `email: brevo`. Lalu daftar akun baru dan
    pastikan email kode masuk (cek juga folder spam).
 
-Dengan `APP_ENV=production`, server **menolak start** jika `JWT_SECRET` < 32 karakter/placeholder,
+### Alternatif: Railway (pengganti Render)
+Railway: Free plan **$1 kredit/bulan tanpa kartu**, akun baru dapat trial **$5 selama 30 hari**.
+Server ini menyala terus dan memakan RAM, jadi $1/bulan kemungkinan tidak cukup sebulan penuh;
+aktifkan *Serverless* (app tidur saat tidak ada traffic) untuk menghemat.
+
+1. *New Project → Deploy from GitHub repo* → pilih repo, lalu di service: *Settings → Source →
+   Root Directory* = `Backend` (Dockerfile terdeteksi otomatis).
+2. *Variables*: sama seperti tabel Render di atas, **ditambah** `CLIENT_IP_HEADER=X-Real-IP`
+   (di Railway IP asli klien ada di `X-Real-IP`, bukan `True-Client-IP`; tanpa ini semua
+   user dianggap satu IP dan rate limit login berlaku bersama-sama). `PORT` diisi Railway sendiri.
+3. *Settings → Networking → Generate Domain* (port 8080 bila ditanya) → dapat URL
+   `https://xxx.up.railway.app`; pakai sebagai `VITE_API_URL` di Vercel.
+4. *Settings → Deploy → Healthcheck Path* = `/healthz`.
+5. Cek *Deploy Logs*: harus ada `sandbox: user nobody...` dan `email: brevo`. Jika server gagal start
+   karena isolasi sandbox, container Railway tidak mengizinkan turun ke user `nobody`; jangan
+   dipaksa jalan tanpa isolasi.
+
+ jika `JWT_SECRET` < 32 karakter/placeholder,
 `CORS_ORIGIN` bukan https atau masih localhost, `DATABASE_URL` memakai `sslmode=disable`,
 `MAIL_PROVIDER` masih `console`, atau self-check sandbox gagal.
 

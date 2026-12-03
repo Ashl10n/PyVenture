@@ -91,3 +91,28 @@ func typeName(v any) string {
 	}
 	return "?"
 }
+
+func TestFromEnvParsesNameAddress(t *testing.T) {
+	t.Setenv("MAIL_PROVIDER", "brevo")
+	t.Setenv("BREVO_API_KEY", "k")
+	t.Setenv("MAIL_FROM_NAME", "")
+	for in, want := range map[string]string{
+		"halo@contoh.id":             "halo@contoh.id",
+		" halo@contoh.id ":           "halo@contoh.id",
+		"PyVenture<halo@contoh.id>":  "halo@contoh.id",
+		"PyVenture <halo@contoh.id>": "halo@contoh.id",
+	} {
+		t.Setenv("MAIL_FROM", in)
+		s, err := FromEnv()
+		if err != nil {
+			t.Fatalf("%q: %v", in, err)
+		}
+		if b := s.(Brevo); b.FromEmail != want || b.FromName != "PyVenture" {
+			t.Fatalf("%q -> email %q nama %q", in, b.FromEmail, b.FromName)
+		}
+	}
+	t.Setenv("MAIL_FROM", "bukan-email")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("MAIL_FROM tanpa @ harus ditolak saat start")
+	}
+}

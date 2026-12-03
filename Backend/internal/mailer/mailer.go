@@ -14,6 +14,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"os"
 	"strings"
@@ -151,9 +152,21 @@ func FromEnv() (Sender, error) {
 	if fromName == "" {
 		fromName = "PyVenture"
 	}
-	from := os.Getenv("MAIL_FROM")
+	from := strings.TrimSpace(os.Getenv("MAIL_FROM"))
 	if from == "" {
-		from = os.Getenv("SMTP_FROM") // nama lama
+		from = strings.TrimSpace(os.Getenv("SMTP_FROM")) // nama lama
+	}
+	// MAIL_FROM harus alamat saja (mis. halo@domain.com). Format "Nama <alamat>"
+	// tetap diterima: dipecah jadi alamat + nama (nama dipakai bila MAIL_FROM_NAME kosong).
+	if from != "" {
+		addr, err := mail.ParseAddress(from)
+		if err != nil {
+			return nil, fmt.Errorf("MAIL_FROM tidak valid (%v): isi dengan alamat email saja, mis. halo@domain.com", err)
+		}
+		from = addr.Address
+		if addr.Name != "" && os.Getenv("MAIL_FROM_NAME") == "" {
+			fromName = addr.Name
+		}
 	}
 
 	switch p := Provider(); p {
