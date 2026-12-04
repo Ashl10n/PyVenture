@@ -61,3 +61,16 @@ func TestSplitList(t *testing.T) {
 		t.Fatalf("splitList = %q", got)
 	}
 }
+
+func TestSplitListNormalizesOrigins(t *testing.T) {
+	got := splitList(` "https://py-venture.vercel.app/register" , https://a.com/ ,'https://b.com'`)
+	want := []string{"https://py-venture.vercel.app", "https://a.com", "https://b.com"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}

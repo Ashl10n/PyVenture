@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -60,6 +61,7 @@ func main() {
 	}
 	cancelCheck()
 	log.Printf("APP_ENV=%s, sandbox: %s, email: %s", cfg.Env, runner.Isolation(), cfg.MailProvider)
+	log.Printf("CORS diizinkan untuk: %s", strings.Join(cfg.CORSOrigins, ", "))
 	judge := learning.NewJudge(runner, cfg.MaxConcurrent) // dipakai bersama Learning & Kompetisi
 	learningRepo := &learning.Repo{DB: db}
 	courseRepo := &course.Repo{DB: db}

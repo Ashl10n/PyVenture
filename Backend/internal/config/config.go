@@ -125,12 +125,17 @@ func joinLines(errs []error) error {
 	return errors.New(strings.Join(parts, "\n- "))
 }
 
-// splitList memecah "a, b,c" menjadi ["a","b","c"] (trailing slash dibuang,
-// karena header Origin dari browser tidak pernah diakhiri "/").
+// splitList memecah "a, b,c" menjadi ["a","b","c"] dan menormalkan tiap origin:
+// tanda kutip dibuang, dan path/query dibuang (header Origin dari browser hanya
+// skema + host, mis. "https://app.vercel.app", tanpa "/" atau "/register").
 func splitList(s string) []string {
 	var out []string
 	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimRight(strings.TrimSpace(p), "/"); p != "" {
+		p = strings.Trim(strings.TrimSpace(p), `"'`)
+		if u, err := url.Parse(p); err == nil && u.Scheme != "" && u.Host != "" {
+			p = u.Scheme + "://" + u.Host
+		}
+		if p = strings.TrimRight(p, "/"); p != "" {
 			out = append(out, p)
 		}
 	}
