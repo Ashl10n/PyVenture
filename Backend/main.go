@@ -20,6 +20,7 @@ import (
 	"pyventure/internal/course"
 	"pyventure/internal/learning"
 	"pyventure/internal/mailer"
+	"pyventure/internal/profile"
 	"pyventure/internal/quiz"
 )
 
@@ -98,6 +99,7 @@ func main() {
 	quizH.Routes(mux, authSvc.Require)
 	competitionH.Routes(mux, authSvc.Require)
 	rewards.Routes(mux, authSvc.Require)
+	(&profile.Handler{Repo: &profile.Repo{DB: db}}).Routes(mux, authSvc.Require)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

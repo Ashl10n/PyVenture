@@ -28,7 +28,7 @@ func cors(origins []string, next http.Handler) http.Handler {
 		w.Header().Add("Vary", "Origin")
 		if o := r.Header.Get("Origin"); allowed[o] {
 			w.Header().Set("Access-Control-Allow-Origin", o)
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			// Hasil preflight di-cache browser 10 menit: tidak perlu OPTIONS sebelum tiap request.
 			w.Header().Set("Access-Control-Max-Age", "600")
@@ -222,6 +222,9 @@ func defaultRateRules() []rateRule {
 		{"resend", post("/api/auth/resend"), ratelimit.New(3, time.Minute), false},
 		{"forgot", post("/api/auth/forgot"), ratelimit.New(3, time.Minute), false},
 		{"reset", post("/api/auth/reset"), ratelimit.New(10, 30*time.Second), false},
+		{"password", func(r *http.Request) bool {
+			return r.Method == http.MethodPut && r.URL.Path == "/api/me/password"
+		}, ratelimit.New(5, 30*time.Second), true},
 		{"code", codeExec, ratelimit.New(15, 4*time.Second), true},
 		{"api", func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/api/") },
 			ratelimit.New(120, 250*time.Millisecond), false},
