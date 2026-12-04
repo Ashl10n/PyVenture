@@ -5,6 +5,8 @@ import { getMap } from "../lib/api.js";
 import { stageProgress } from "../lib/learning.js";
 import { useApi } from "../lib/useApi.js";
 import "./learningpage.css";
+import Footer from "../components/Footer.jsx";
+import { useTitle } from "../lib/useTitle.js";
 
 const DocIcon = () => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -28,6 +30,7 @@ const PlayIcon = () => (
 );
 
 export default function LearningPage() {
+  useTitle("Modul");
   const { data: levels, error, reload } = useApi(getMap, []);
   const stages = levels?.flatMap((l) => l.stages) ?? [];
 
@@ -90,9 +93,7 @@ export default function LearningPage() {
         )}
       </main>
 
-      <footer className="learn-footer">
-        © 2026 PyVenture Expedition Corp. All rights reserved. Built for deep-flow learning.
-      </footer>
+      <Footer className="learn-footer" />
     </div>
   );
 }

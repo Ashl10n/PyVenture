@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 import { getSession } from "../lib/api.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./verifypage.css";
 
 /* 404: alamat tidak dikenal (link lama, salah ketik). */
 export default function NotFoundPage() {
+  useTitle("Halaman Tidak Ditemukan");
   const loggedIn = Boolean(getSession()?.token);
   return (
     <div className="verify-page">

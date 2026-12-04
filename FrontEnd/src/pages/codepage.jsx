@@ -3,17 +3,18 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import PageState from "../components/PageState.jsx";
 import ExpeditionTrail from "../components/ExpeditionTrail.jsx";
-import { getExercise, getExerciseContext, nextHint, runCode, submitCode } from "../lib/api.js";
+import { getExercise, getExerciseContext, nextHint, runCode, submitCode, userKey } from "../lib/api.js";
 import { DIFFICULTY } from "../lib/learning.js";
 import { sceneFor } from "../lib/scenes.js";
 import { errorLineOf, parsePyError } from "../lib/pyerrors.js";
 import { CodeArea, ErrorExplain } from "../components/CodeErrors.jsx";
 import { useApi } from "../lib/useApi.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./codepage.css";
 
-const storageKey = (slug) => "pyventure-solution:" + slug;
+const storageKey = (slug) => userKey("pyventure-solution:" + slug);
 // Error terakhir (hasil Run/Submit) disimpan supaya garis merahnya tetap ada saat kembali dari halaman hasil.
-const errorKey = (slug) => "pyventure-error:" + slug;
+const errorKey = (slug) => userKey("pyventure-error:" + slug);
 const loadError = (slug) => {
   try {
     return JSON.parse(sessionStorage.getItem(errorKey(slug))) ?? null;
@@ -115,6 +116,7 @@ export default function CodePage() {
     () => Promise.all([getExercise(slug), getExerciseContext(slug)]),
     [slug],
   );
+  useTitle(data?.[0]?.title ?? "Quest");
   if (!data) {
     return (
       <div className="code-page">
@@ -476,7 +478,11 @@ function QuestEditor({ ex, ctx }) {
                 <button
                   type="button"
                   className="code-icon-btn"
-                  onClick={() => setCode(ex.starter_code ?? "")}
+                  onClick={() => {
+                    const starter = ex.starter_code ?? "";
+                    if (code !== starter && !window.confirm("Kembalikan kode awal? Perubahanmu akan hilang.")) return;
+                    setCode(starter);
+                  }}
                   aria-label="Kembalikan kode awal"
                   title="Kembalikan kode awal"
                 >

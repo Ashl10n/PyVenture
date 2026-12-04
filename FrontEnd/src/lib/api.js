@@ -13,14 +13,41 @@ function saveSession(data, remember) {
   store.setItem(SESSION_KEY, JSON.stringify({ token: data.token, user: data.user }));
 }
 
+// Waktu kedaluwarsa token (detik, klaim `exp`). Payload JWT = base64url JSON.
+function tokenExp(token) {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return Number(JSON.parse(atob(part)).exp) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// Token kedaluwarsa dianggap tidak login: sesi langsung dihapus, supaya halaman
+// tidak sempat memuat dashboard lalu terlempar ke /login karena 401.
 export function getSession() {
   const raw = localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY);
+  let session = null;
   try {
-    return raw ? JSON.parse(raw) : null;
+    session = raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
+  if (session?.token && tokenExp(session.token) * 1000 <= Date.now()) {
+    clearSession();
+    return null;
+  }
+  return session;
 }
+
+// Kunci sessionStorage milik user yang sedang login (mis. draft kode), supaya
+// user lain yang login di tab yang sama tidak melihat kode orang sebelumnya.
+export const userKey = (name) => `${name}:${getSession()?.user?.id ?? "anon"}`;
+
+// Path tujuan setelah login (?next=... / state.from). Hanya path internal, bukan
+// "//evil.com" atau URL lengkap, supaya tidak bisa dipakai sebagai open redirect.
+export const safeNext = (path) =>
+  typeof path === "string" && path.startsWith("/") && !path.startsWith("//") ? path : null;
 
 // Hanya untuk menyembunyikan menu admin; server tetap menolak non-admin (403).
 export const isAdmin = () => Boolean(getSession()?.user?.is_admin);
@@ -52,7 +79,8 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
   if (!res.ok) {
     if (auth && res.status === 401) {
       clearSession();
-      window.location.assign("/login");
+      const here = window.location.pathname + window.location.search;
+      window.location.assign(here === "/login" ? "/login" : "/login?next=" + encodeURIComponent(here));
     }
     const fallback =
       res.status === 429

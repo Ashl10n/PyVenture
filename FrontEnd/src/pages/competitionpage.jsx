@@ -8,6 +8,8 @@ import { getCompetitions, isAdmin, joinByCode, joinCompetition } from "../lib/ap
 import { formatRupiah } from "../lib/format.js";
 import { useApi } from "../lib/useApi.js";
 import "./competitionpage.css";
+import Footer from "../components/Footer.jsx";
+import { useTitle } from "../lib/useTitle.js";
 
 const BookIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -21,6 +23,7 @@ const STATE_LABEL = { upcoming: "Segera Dimulai", running: "Sedang Berlangsung",
 export default function CompetitionPage() {
   const navigate = useNavigate();
   const { data: list, error, reload } = useApi(getCompetitions, []);
+  useTitle("Kompetisi");
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(null); // slug / "code" yang sedang diproses
   const [joinError, setJoinError] = useState("");
@@ -63,7 +66,7 @@ export default function CompetitionPage() {
           <div className="comp-hero-side">
             {isAdmin() && (
               <Link to="/kompetisi/baru" className="comp-new">
-                + New Competitions
+                + Kompetisi Baru
               </Link>
             )}
             <form className="comp-join" onSubmit={submitCode}>
@@ -97,7 +100,7 @@ export default function CompetitionPage() {
         {!list ? (
           <PageState error={error} onRetry={reload} />
         ) : list.length === 0 ? (
-          <p className="comp-desc">Belum ada kompetisi. Buat yang pertama!</p>
+          <p className="comp-desc">{isAdmin() ? "Belum ada kompetisi. Buat yang pertama!" : "Belum ada kompetisi saat ini. Cek lagi nanti."}</p>
         ) : (
           list.map((c) => {
             const target = c.state === "upcoming" ? c.starts_at : c.state === "running" ? c.ends_at : null;
@@ -116,8 +119,13 @@ export default function CompetitionPage() {
 
                   <div className="comp-stats">
                     <div>
-                      <span className="comp-stat-label">{c.state === "upcoming" ? "Dimulai Dalam" : "Sisa Waktu"}</span>
-                      <Countdown target={target} className="comp-timer" after={<> <small>HRS</small></>} />
+                      <span className="comp-stat-label">{c.state === "upcoming" ? "Dimulai Dalam" : c.state === "running" ? "Sisa Waktu" : "Status"}</span>
+                      {c.state === "finished" ? (
+                        <strong className="comp-timer">Selesai</strong>
+                      ) : (
+                        // Saat hitung mundur habis (mulai / berakhir), muat ulang supaya status kartu ikut berubah.
+                        <Countdown target={target} onEnd={reload} className="comp-timer" after={<> <small>JAM</small></>} />
+                      )}
                     </div>
                     <div>
                       <span className="comp-stat-label">{c.prize_pool != null ? "Total Hadiah Pool" : "Hadiah"}</span>
@@ -159,9 +167,7 @@ export default function CompetitionPage() {
         )}
       </main>
 
-      <footer className="comp-footer">
-        © 2026 PyVenture Expedition Corp. All rights reserved. Built for deep-flow learning.
-      </footer>
+      <Footer className="comp-footer" />
     </div>
   );
 }

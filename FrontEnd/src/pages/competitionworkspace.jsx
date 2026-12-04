@@ -7,10 +7,12 @@ import LiveStandings from "../components/LiveStandings.jsx";
 import PageState from "../components/PageState.jsx";
 import { CodeArea, ErrorExplain } from "../components/CodeErrors.jsx";
 import { errorLineOf, parsePyError } from "../lib/pyerrors.js";
-import { getCompetition, joinCompetition, runProblem, submitProblem } from "../lib/api.js";
+import { getCompetition, joinCompetition, runProblem, submitProblem, userKey } from "../lib/api.js";
 import { formatRupiah } from "../lib/format.js";
 import { useApi } from "../lib/useApi.js";
 import "./competitionworkspace.css";
+import Footer from "../components/Footer.jsx";
+import { useTitle } from "../lib/useTitle.js";
 
 /* Abaikan spasi di akhir baris dan baris kosong di akhir (sama seperti penilai server) */
 const norm = (s) =>
@@ -99,7 +101,7 @@ function Sample({ n, sample }) {
 
 /* ---------- Editor + penilaian satu soal (semua dijalankan di server) ---------- */
 function Solver({ comp, problem, ended, onSubmitted }) {
-  const draftKey = "pyventure-comp-draft-" + comp.slug + "-" + problem.label;
+  const draftKey = userKey("pyventure-comp-draft-" + comp.slug + "-" + problem.label);
   const starter = problem.starter_code ?? "";
 
   const [code, setCode] = useState(() => loadDraft(draftKey, starter));
@@ -560,6 +562,7 @@ function Workspace({ comp, reload }) {
 export default function CompetitionWorkspace() {
   const { slug } = useParams();
   const { data, error, reload } = useApi(() => getCompetition(slug), [slug]);
+  useTitle(data?.title ?? "Kompetisi");
   return (
     <div className="cw-page">
       <Navbar active="kompetisi" />
@@ -568,9 +571,7 @@ export default function CompetitionWorkspace() {
       ) : (
         <PageState error={error} onRetry={reload} backTo="/kompetisi" backLabel="Kembali ke Kompetisi" />
       )}
-      <footer className="cw-footer">
-        © 2026 PyVenture Expedition Corp. All rights reserved. Built for deep-flow learning.
-      </footer>
+      <Footer className="cw-footer" />
     </div>
   );
 }

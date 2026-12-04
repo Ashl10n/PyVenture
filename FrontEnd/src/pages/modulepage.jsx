@@ -8,6 +8,8 @@ import { completeSection, getStage, getStageModule, saveNote } from "../lib/api.
 import { DIFFICULTY, stageProgress } from "../lib/learning.js";
 import { useApi } from "../lib/useApi.js";
 import "./modulepage.css";
+import Footer from "../components/Footer.jsx";
+import { useTitle } from "../lib/useTitle.js";
 
 const DocIcon = () => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -28,6 +30,7 @@ export default function ModulePage() {
     () => Promise.all([getStageModule(slug), getStage(slug)]),
     [slug],
   );
+  useTitle(data?.[1]?.title ?? "Modul");
   return (
     <div className="mod-page">
       <Navbar active="modul" />
@@ -37,9 +40,7 @@ export default function ModulePage() {
       ) : (
         <PageState error={error} onRetry={reload} backTo="/modul" backLabel="Kembali ke Modul" />
       )}
-      <footer className="mod-footer">
-        © 2026 PyVenture Expedition Corp. All rights reserved. Built for deep-flow learning.
-      </footer>
+      <Footer className="mod-footer" />
     </div>
   );
 }

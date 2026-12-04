@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { login, register } from "../lib/api.js";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { login, register, safeNext } from "../lib/api.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./authpage.css";
 
 const logoImg = "/pyventure.png"; // public/ (juga favicon & Navbar)
@@ -55,6 +56,7 @@ const EyeOffIcon = (p) => (
 
 /* ---------- Halaman Auth (login & register) ---------- */
 export default function AuthPage({ mode = "login" }) {
+  useTitle(mode === "register" ? "Daftar" : "Masuk");
   const isLogin = mode === "login";
 
   const [username, setUsername] = useState("");
@@ -66,6 +68,9 @@ export default function AuthPage({ mode = "login" }) {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { state } = useLocation();
+  const [params] = useSearchParams();
+  // Kembali ke halaman asal: dari RequireAuth (state.from) atau dari sesi kedaluwarsa (?next=).
+  const backTo = safeNext(state?.from) ?? safeNext(params.get("next")) ?? "/dashboard";
 
   // App memasang key per mode, jadi state (termasuk error) otomatis bersih saat pindah login <-> register.
   const handleSubmit = async (e) => {
@@ -75,7 +80,7 @@ export default function AuthPage({ mode = "login" }) {
     try {
       if (isLogin) {
         await login({ email, password }, remember);
-        navigate(state?.from ?? "/dashboard", { replace: true });
+        navigate(backTo, { replace: true });
       } else {
         await register({ username, email, password });
         navigate("/verify", { state: { email, remember } });

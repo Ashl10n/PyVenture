@@ -2,6 +2,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import ExpeditionTrail from "../components/ExpeditionTrail.jsx";
 import TestCaseCards from "../components/TestCaseCards.jsx";
 import { sceneFor } from "../lib/scenes.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./resultpage.css";
 
 const TrophyIcon = () => (
@@ -35,6 +36,7 @@ const MedalIcon = () => (
 
 /* Hasil submit dari server (dikirim lewat state navigasi oleh halaman editor). */
 export default function ResultPage() {
+  useTitle("Hasil Submit");
   const { slug } = useParams();
   const { state } = useLocation();
   const questPath = "/quest/" + slug;
@@ -82,7 +84,7 @@ export default function ResultPage() {
               <div className="result-rewards">
                 <div className="result-reward">
                   <BoltIcon />
-                  <strong>+{result.newly_solved ? progress.points_awarded : 0}</strong>
+                  <strong>+{result.newly_solved ? (progress?.points_awarded ?? 0) : 0}</strong>
                   <span>{result.newly_solved && !result.first_try ? `Poin (−${penaltyPercent}%)` : "Poin"}</span>
                 </div>
                 <div className="result-reward">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { requestPasswordReset, resetPassword } from "../lib/api.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./verifypage.css";
 import "./forgotpage.css";
 
@@ -9,6 +10,7 @@ const COOLDOWN = 60; // detik, sama dengan jeda di server
 
 /* Lupa sandi: (1) isi email -> kode 6 digit dikirim, (2) kode + sandi baru -> langsung login. */
 export default function ForgotPage() {
+  useTitle("Lupa Sandi");
   const navigate = useNavigate();
   const { state } = useLocation();
   const [step, setStep] = useState("email");

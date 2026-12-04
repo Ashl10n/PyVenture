@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { verifyEmail, resendCode } from "../lib/api";
+import { verifyEmail, resendCode } from "../lib/api.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./verifypage.css";
 
 const logoImg = "/pyventure.png"; // public/ (juga favicon & Navbar)
@@ -32,6 +33,7 @@ const MailCheckIcon = () => (
 );
 
 export default function VerifyPage() {
+  useTitle("Verifikasi Email");
   const navigate = useNavigate();
   const { state } = useLocation();
   const email = state?.email; // dikirim dari halaman register / login

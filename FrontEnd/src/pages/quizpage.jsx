@@ -4,12 +4,14 @@ import Navbar from "../components/Navbar.jsx";
 import PageState from "../components/PageState.jsx";
 import { getQuizStatus, getStage, startQuiz, submitQuiz } from "../lib/api.js";
 import { useApi } from "../lib/useApi.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./quizpage.css";
 
 /* Kuis pilihan ganda modul. Soal diundi server; kunci jawaban baru dikirim setelah dikumpulkan. */
 export default function QuizPage() {
   const { slug } = useParams();
   const { data, error, reload } = useApi(() => Promise.all([getStage(slug), getQuizStatus(slug)]), [slug]);
+  useTitle(data?.[0]?.title ? `Kuis · ${data[0].title}` : "Kuis");
 
   return (
     <div className="quiz-page">

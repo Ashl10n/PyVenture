@@ -4,6 +4,8 @@ import PageState from "../components/PageState.jsx";
 import { getLeaderboard, getProgress } from "../lib/api.js";
 import { useApi } from "../lib/useApi.js";
 import "./dashboardpage.css";
+import Footer from "../components/Footer.jsx";
+import { useTitle } from "../lib/useTitle.js";
 
 const initials = (name) =>
   name
@@ -56,6 +58,7 @@ const Icon = ({ name, size = 14, solid = false }) => (
 
 /* ---------- Halaman ---------- */
 export default function DashboardPage() {
+  useTitle("Dashboard");
   const { data, error, reload } = useApi(() => Promise.all([getProgress(), getLeaderboard()]), []);
 
   return (
@@ -66,9 +69,7 @@ export default function DashboardPage() {
       ) : (
         <PageState error={error} onRetry={reload} />
       )}
-      <footer className="dash-footer">
-        © 2026 PyVenture Expedition Corp. All rights reserved. Built for deep-flow learning.
-      </footer>
+      <Footer className="dash-footer" />
     </div>
   );
 }

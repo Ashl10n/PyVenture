@@ -6,6 +6,7 @@ import PageState from "../components/PageState.jsx";
 import { createCompetition, getProblemBank } from "../lib/api.js";
 import { slugify } from "../lib/format.js";
 import { useApi } from "../lib/useApi.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./competitionpage.css";
 import "./competitioncreate.css";
 
@@ -49,6 +50,7 @@ const nextKey = () => ++keySeq;
 /* ======================================================================== */
 
 export default function CompetitionCreatePage() {
+  useTitle("Buat Kompetisi");
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

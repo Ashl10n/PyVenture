@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Link } from "react-router-dom";
 import mountainImg from "./assets/mountain.webp";
+import { useTitle } from "./lib/useTitle.js";
 import "./Landing.css";
 
 const logoImg = "/pyventure.png"; // public/ (juga favicon & Navbar)
@@ -15,7 +16,6 @@ const rnd = (x, y) => {
   return s - Math.floor(s);
 };
 
-// jumlah baris kosong di atas tiap kolom (per 2 kolom) -> tepi rumput bergerigi
 // semua kolom mulai dari baris yang sama -> tepi rumput rata
 const TOPS = Array(COLS).fill(0);
 
@@ -53,6 +53,7 @@ const Ground = memo(function Ground() {
 
 /* ---------- Komponen utama ---------- */
 export default function Landing() {
+  useTitle(null);
   return (
     <div className="page">
       <header className="navbar">
@@ -65,9 +66,9 @@ export default function Landing() {
                 <span className="brand-venture">VENTURE</span>
               </span>
               <span className="brand-sub">
-                Gamified Python
+                Platform Belajar
                 <br />
-                Learning Platform
+                Python Berbasis Game
               </span>
             </div>
           </div>
@@ -85,15 +86,15 @@ export default function Landing() {
             <span className="logo-py">PY</span>
             <span className="logo-venture">VENTURE</span>
           </h1>
-          <p className="logo-sub">Gamified Python Learning Platform</p>
+          <p className="logo-sub">Platform Belajar Python Berbasis Game</p>
           <h2 className="headline">
-            Code your way to
+            Taklukkan Python,
             <br />
-            the <span className="accent">next level</span>
+            raih <span className="accent">level berikutnya</span>
           </h2>
           <p className="lead">
-            Learn Python, complete exciting quests and unlock new challenges in
-            your coding journey.
+            Belajar Python, selesaikan quest seru, dan buka tantangan baru di
+            setiap langkah perjalanan ngodingmu.
           </p>
         </div>
 

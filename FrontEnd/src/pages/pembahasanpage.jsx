@@ -2,6 +2,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import PageState from "../components/PageState.jsx";
 import { getSolution } from "../lib/api.js";
 import { useApi } from "../lib/useApi.js";
+import { useTitle } from "../lib/useTitle.js";
 import "./pembahasanpage.css";
 
 const STATUS = {
@@ -26,6 +27,7 @@ export default function PembahasanPage() {
   const { state } = useLocation();
   const questPath = "/quest/" + slug;
   const { data: sol, error } = useApi(() => getSolution(slug), [slug]);
+  useTitle(sol?.title ? `Pembahasan · ${sol.title}` : "Pembahasan");
 
   // Hasil submit terakhir hanya ada jika datang dari halaman hasil
   const results = state?.results ?? [];

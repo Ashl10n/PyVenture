@@ -4,7 +4,7 @@
 //   - Cuaca ditentukan tingkat kesulitan (Easy cerah, Medium berangin, Hard badai).
 
 /* Wilayah per modul. hazard dipakai di narasi saat gagal. */
-export const REGIONS = {
+const REGIONS = {
   desa: {
     name: "Desa Gerbang Python",
     weather: "daun",

@@ -9,6 +9,11 @@ export default function Countdown({ target, onEnd, className, before = null, aft
   const time = target ? formatRemaining(Date.parse(target) - now) : null;
   const fired = useRef(false);
 
+  // Target baru (mis. kompetisi berganti dari "segera" ke "berlangsung"): onEnd boleh dipanggil lagi.
+  useEffect(() => {
+    fired.current = false;
+  }, [target]);
+
   useEffect(() => {
     if (time === null && !fired.current) {
       fired.current = true;

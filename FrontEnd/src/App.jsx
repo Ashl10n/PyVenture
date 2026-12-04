@@ -30,6 +30,11 @@ function RequireAuth() {
   return <Outlet />;
 }
 
+/* Halaman tamu (landing, login, daftar): yang sudah login langsung ke dashboard. */
+function GuestOnly({ children }) {
+  return getSession()?.token ? <Navigate to="/dashboard" replace /> : children;
+}
+
 /* /quest -> langsung ke langkah berikutnya: kuis modul yang belum lulus,
    atau tantangan pertama yang belum selesai. */
 async function nextStep() {
@@ -52,9 +57,9 @@ export default function App() {
     <Suspense fallback={<PageState />}>
       <Routes>
         {/* Sudah login -> langsung ke dashboard, tidak perlu lewat landing lagi. */}
-        <Route path="/" element={getSession()?.token ? <Navigate to="/dashboard" replace /> : <Landing />} />
-        <Route path="/login" element={<AuthPage key="login" mode="login" />} />
-        <Route path="/register" element={<AuthPage key="register" mode="register" />} />
+        <Route path="/" element={<GuestOnly><Landing /></GuestOnly>} />
+        <Route path="/login" element={<GuestOnly><AuthPage key="login" mode="login" /></GuestOnly>} />
+        <Route path="/register" element={<GuestOnly><AuthPage key="register" mode="register" /></GuestOnly>} />
         <Route path="/verify" element={<VerifyPage />} />
         <Route path="/lupa-sandi" element={<ForgotPage />} />
 
