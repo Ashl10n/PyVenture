@@ -104,17 +104,15 @@ isolasi yang aktif dicetak di log: `sandbox: ...`.
 daftar 5 lalu 1 per 2 menit, verifikasi & reset sandi 10 lalu 1 per 30 detik, kirim ulang kode
 3/menit per IP + 5 lalu 1 per jam per email, run/submit 15 lalu 1 per 4 detik per user, semua API
 120 lalu 4/detik per IP. IP klien dibaca dari `CLIENT_IP_HEADER` (production default
-`True-Client-IP` dari Cloudflare di depan Render; `X-Forwarded-For` tidak dipakai karena bisa
-dipalsukan). Jika header itu tidak ada, log mencetak peringatan sekali.
+`True-Client-IP` dari Cloudflare di depan Render; di Railway isi `X-Real-IP`; `X-Forwarded-For`
+tidak dipakai karena bisa dipalsukan). Jika header itu tidak ada, log mencetak peringatan sekali.
 
 Batasan: sandbox ini cukup untuk menahan kode iseng di platform belajar (~100 user), tetapi
 tidak sekuat container/VM terpisah. Untuk skala besar/publik luas, jalankan eksekusi kode
 di layanan terpisah. Di macOS, batas memori tidak ditegakkan (keterbatasan OS).
 
-## Deploy production (gratis: Render + Brevo + Supabase)
-Render free: 512 MB RAM, 0.1 CPU, tidur setelah 15 menit tanpa traffic (request pertama
-setelahnya ±1 menit), dan **memblokir port SMTP**, jadi email dikirim lewat HTTP API Brevo
-(gratis 300 email/hari).
+## Deploy production (Railway + Vercel + Brevo + Supabase)
+Email dikirim lewat HTTP API Brevo (gratis 300 email/hari), jadi tidak bergantung pada port SMTP.
 
 0. **Supabase**: jalankan migrasi lalu seed (lihat *Menjalankan* di atas). Checklist:
    - [ ] migrasi `000`–`016` (tidak ada `004`/`005`, keduanya sudah dihapus);
@@ -123,54 +121,59 @@ setelahnya ±1 menit), dan **memblokir port SMTP**, jadi email dikirim lewat HTT
      menambah tabel baru. Cek: query di akhir file 015 harus kosong;
    - [ ] seed `00_hapus_kurikulum_contoh.sql` (sekali), `stage1–6`, `learning1–6`, `quiz1–6`, `hints.sql`, `competition1.sql`;
    - [ ] **jangan** jalankan `seed/competition2_uji.sql` di produksi (membuat akun bot & kompetisi uji);
-   - [ ] `competition1.sql` berdurasi 24 jam sejak dijalankan: jalankan tepat sebelum kompetisi dibuka.
+   - [ ] `competition1.sql` berdurasi 24 jam sejak dijalankan: jalankan tepat sebelum kompetisi dibuka;
+   - [ ] jangan jalankan ulang `011` setelah `013` (view `user_scores` kembali ke versi lama tanpa XP kompetisi).
 1. **Brevo**: daftar di brevo.com, lalu *Senders, Domains & Dedicated IPs > Senders > Add a sender*
    dan verifikasi alamat pengirim. Buat API key di *SMTP & API > API Keys*.
-2. **Render**: *New > Web Service*, hubungkan repo, set *Root Directory* = `Backend`,
-   *Language* = Docker, *Instance Type* = Free. Isi *Environment*:
+2. **Railway** (backend). Free plan: $1 kredit/bulan tanpa kartu, akun baru dapat trial $5 selama 30 hari.
+   Server ini menyala terus dan memakan RAM; aktifkan *Serverless* (app tidur saat tidak ada traffic)
+   untuk menghemat kredit.
+   1. *New Project → Deploy from GitHub repo* → pilih repo, lalu di service: *Settings → Source →
+      Root Directory* = `Backend` (Dockerfile terdeteksi otomatis).
+   2. *Variables*:
 
-   | Env | Nilai |
-   |---|---|
-   | `DATABASE_URL` | connection string Supabase **Session pooler** (`...pooler.supabase.com:5432`, `sslmode=require`). Host *Direct connection* (`db.<ref>.supabase.co`) hanya IPv6 dan tidak bisa dijangkau dari Render. |
-   | `JWT_SECRET` | secret **baru**: `openssl rand -hex 32` |
-   | `CORS_ORIGIN` | URL frontend, mis. `https://pyventure.vercel.app` (koma untuk lebih dari satu) |
-   | `MAIL_PROVIDER` | `brevo` |
-   | `BREVO_API_KEY` | API key Brevo |
-   | `MAIL_FROM` | alamat pengirim yang sudah diverifikasi di Brevo |
-   | `ADMIN_EMAILS` | email akun admin (koma untuk lebih dari satu); hanya admin yang bisa membuat kompetisi |
-   | `RUN_MEMORY_MB` | opsional, default `128` (2 run × 128 MB + server muat di 512 MB) |
-   | `CLIENT_IP_HEADER` | opsional, default `True-Client-IP` |
+      | Env | Nilai |
+      |---|---|
+      | `DATABASE_URL` | connection string Supabase **Session pooler** (`...pooler.supabase.com:5432`, `sslmode=require`). Host *Direct connection* (`db.<ref>.supabase.co`) hanya IPv6. |
+      | `JWT_SECRET` | secret **baru**: `openssl rand -hex 32` |
+      | `CORS_ORIGIN` | URL frontend, mis. `https://pyventure.vercel.app` (koma untuk lebih dari satu; path seperti `/register` otomatis dibuang) |
+      | `MAIL_PROVIDER` | `brevo` |
+      | `BREVO_API_KEY` | API key Brevo |
+      | `MAIL_FROM` | alamat pengirim yang sudah diverifikasi di Brevo |
+      | `ADMIN_EMAILS` | email akun admin (koma untuk lebih dari satu); hanya admin yang bisa membuat kompetisi |
+      | `CLIENT_IP_HEADER` | **`X-Real-IP`** (IP asli klien di Railway; tanpa ini semua user dianggap satu IP dan rate limit login berlaku bersama) |
+      | `PORT` | `8080` (diset eksplisit supaya cocok dengan port domain di langkah 3) |
+      | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `30` (server menunggu request yang sedang dinilai selesai, maks 25 detik, sebelum berhenti saat redeploy) |
+      | `MAIL_FROM_NAME` | opsional, default `PyVenture` |
+      | `RUN_MEMORY_MB` | opsional, default `128` per eksekusi kode |
+      | `MAX_CONCURRENT_RUNS` | opsional, default `2`; `RUN_MEMORY_MB × MAX_CONCURRENT_RUNS` + server harus muat di RAM |
+      | `RUN_TIMEOUT_SECONDS` | opsional, default `3`; naikkan (mis. `5`) bila jawaban benar sering kena "timeout" |
 
-   `APP_ENV=production`, `PORT`, dan `PYTHON_BIN` sudah diatur di Dockerfile.
-   Di *Settings > Health Check Path* isi `/healthz` (juga mengecek koneksi database).
+      `APP_ENV=production` dan `PYTHON_BIN` sudah diatur di Dockerfile.
+   3. *Settings → Networking → Generate Domain* (port `8080`) → dapat URL `https://xxx.up.railway.app`.
+   4. *Settings → Deploy → Healthcheck Path* = `/healthz` (juga mengecek koneksi database).
 3. **Vercel** (frontend): *Root Directory* = `FrontEnd`, *Framework* = Vite. Set env
-   `VITE_API_URL` ke URL Render (mis. `https://pyventure-api.onrender.com`, tanpa `/` di akhir)
+   `VITE_API_URL` ke URL Railway (mis. `https://xxx.up.railway.app`, tanpa `/` di akhir)
    untuk Production **dan** Preview; build Vercel sengaja gagal jika kosong atau bukan https.
    URL Vercel yang dipakai harus tercantum persis di `CORS_ORIGIN` backend (tidak ada wildcard,
    jadi URL preview acak tidak akan bisa login kecuali ditambahkan).
-4. Cek log Render: harus ada `sandbox: user nobody...` (bukan "tanpa isolasi") dan `email: brevo`. Lalu daftar akun baru dan
-   pastikan email kode masuk (cek juga folder spam).
+4. Cek *Deploy Logs* Railway, harus ada:
+   - `sandbox: user nobody...` (bukan "tanpa isolasi"). Jika server gagal start karena isolasi sandbox,
+     container tidak mengizinkan turun ke user `nobody`; jangan dipaksa jalan tanpa isolasi;
+   - `email: brevo`;
+   - `CORS diizinkan untuk: https://<url-vercel>`;
+   - tidak ada `PERINGATAN: ADMIN_EMAILS kosong` dan tidak ada `PERINGATAN: header X-Real-IP tidak ada`.
 
-### Alternatif: Railway (pengganti Render)
-Railway: Free plan **$1 kredit/bulan tanpa kartu**, akun baru dapat trial **$5 selama 30 hari**.
-Server ini menyala terus dan memakan RAM, jadi $1/bulan kemungkinan tidak cukup sebulan penuh;
-aktifkan *Serverless* (app tidur saat tidak ada traffic) untuk menghemat.
+   Lalu daftar akun baru dari URL Vercel dan pastikan email kode masuk (cek juga folder spam).
 
-1. *New Project → Deploy from GitHub repo* → pilih repo, lalu di service: *Settings → Source →
-   Root Directory* = `Backend` (Dockerfile terdeteksi otomatis).
-2. *Variables*: sama seperti tabel Render di atas, **ditambah** `CLIENT_IP_HEADER=X-Real-IP`
-   (di Railway IP asli klien ada di `X-Real-IP`, bukan `True-Client-IP`; tanpa ini semua
-   user dianggap satu IP dan rate limit login berlaku bersama-sama). `PORT` diisi Railway sendiri.
-3. *Settings → Networking → Generate Domain* (port 8080 bila ditanya) → dapat URL
-   `https://xxx.up.railway.app`; pakai sebagai `VITE_API_URL` di Vercel.
-4. *Settings → Deploy → Healthcheck Path* = `/healthz`.
-5. Cek *Deploy Logs*: harus ada `sandbox: user nobody...` dan `email: brevo`. Jika server gagal start
-   karena isolasi sandbox, container Railway tidak mengizinkan turun ke user `nobody`; jangan
-   dipaksa jalan tanpa isolasi.
-
- jika `JWT_SECRET` < 32 karakter/placeholder,
+Dengan `APP_ENV=production`, server **menolak start** jika `JWT_SECRET` < 32 karakter/placeholder,
 `CORS_ORIGIN` bukan https atau masih localhost, `DATABASE_URL` memakai `sslmode=disable`,
 `MAIL_PROVIDER` masih `console`, atau self-check sandbox gagal.
 
-Karena hanya 0.1 CPU, start Python bisa lambat. Kalau jawaban benar sering kena "timeout",
-naikkan `RUN_TIMEOUT_SECONDS` (mis. ke 5).
+### Alternatif: Render
+Render free: 512 MB RAM, 0.1 CPU, tidur setelah 15 menit tanpa traffic (request pertama
+setelahnya ±1 menit). *New > Web Service*, *Root Directory* = `Backend`, *Language* = Docker,
+*Instance Type* = Free. Variables sama seperti tabel Railway, **kecuali**: `CLIENT_IP_HEADER` tidak
+perlu diisi (default `True-Client-IP` dari Cloudflare di depan Render), `PORT` dan
+`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` tidak perlu. *Settings > Health Check Path* = `/healthz`.
+Karena hanya 0.1 CPU, start Python bisa lambat: pertimbangkan `RUN_TIMEOUT_SECONDS=5`.
