@@ -12,3 +12,16 @@ export function stageProgress(st) {
   const done = st.exercises_solved + (st.quiz_passed ? 1 : 0);
   return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
 }
+
+/* Bandingkan output program dengan output contoh, sama seperti penilai server
+   (internal/learning/grader.go normalize): akhir baris \r\n = \n, spasi di ujung
+   tiap baris dan baris kosong di akhir diabaikan. */
+export const normalizeOutput = (s) =>
+  String(s ?? "")
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((l) => l.replace(/[ \t]+$/, ""))
+    .join("\n")
+    .replace(/\n+$/, "");
+
+export const sameOutput = (actual, expected) => normalizeOutput(actual) === normalizeOutput(expected);

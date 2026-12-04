@@ -89,6 +89,12 @@ type PythonRunner struct {
 // maxStartupAllowance membatasi tambahan waktu untuk start interpreter.
 const maxStartupAllowance = 5 * time.Second
 
+// wallFactor: batas waktu dinilai dari WAKTU CPU kode user (Timeout). Jam dinding
+// hanya pengaman untuk program yang menunggu tanpa memakai CPU (mis. sleep), dan
+// diberi kelonggaran Timeout x wallFactor. Tanpa ini, saat banyak orang submit
+// bersamaan di server kecil, kode yang benar ikut "waktu habis" karena antre CPU.
+const wallFactor = 2
+
 // measureStartup mengukur lama python start tanpa menjalankan apa pun. Di sebagian
 // mesin Windows (antivirus memindai tiap proses baru) ini bisa > 1 detik, padahal
 // batas waktu dimaksudkan untuk kode user, bukan untuk start interpreter.
@@ -197,7 +203,7 @@ func (p *PythonRunner) run(ctx context.Context, code, stdin, call string, timeou
 	running := time.Duration(p.active.Add(1))
 	defer p.active.Add(-1)
 	allowance := min(p.startup*running, maxStartupAllowance*2)
-	runCtx, cancel := context.WithTimeout(ctx, timeout+allowance)
+	runCtx, cancel := context.WithTimeout(ctx, timeout*wallFactor+allowance)
 	defer cancel()
 
 	// Batas CPU kernel sedikit di atas batas waktu, jadi yang biasanya memotong
@@ -255,14 +261,27 @@ func (p *PythonRunner) run(ctx context.Context, code, stdin, call string, timeou
 	if ctx.Err() != nil { // klien membatalkan request
 		return RunResult{}, ctx.Err()
 	}
+	// Waktu CPU proses (user + sys): tidak ikut membengkak saat CPU server sedang
+	// dipakai proses lain. Termasuk start interpreter & sandbox (puluhan ms).
+	var cpu time.Duration
+	if ps := cmd.ProcessState; ps != nil {
+		cpu = ps.UserTime() + ps.SystemTime()
+	}
+	wall := max(elapsed-allowance, 0)
+	shown := wall
+	if cpu > 0 {
+		shown = cpu
+	}
 	res := RunResult{
-		DurationMs: max(elapsed-allowance, 0).Milliseconds(),
+		DurationMs: shown.Milliseconds(),
 		MemoryKB:   maxRSSKB(cmd.ProcessState),
 		// Path temp di traceback tidak berguna bagi user.
 		Stderr: strings.ReplaceAll(stderr.String(), dir+string(filepath.Separator), ""),
 	}
 	res.Stdout, res.Return, res.HasReturn = splitReturn(stdout)
-	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+	// Waktu habis: CPU melewati batas (termasuk dimatikan RLIMIT_CPU), atau program
+	// menunggu terlalu lama walau tidak memakai CPU (batas jam dinding).
+	if errors.Is(runCtx.Err(), context.DeadlineExceeded) || cpu > timeout {
 		res.TimedOut = true
 		return res, nil
 	}

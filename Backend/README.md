@@ -5,7 +5,7 @@ Semua data dan penilaian ada di sini: modul + materi, kuis pilihan ganda, tantan
 
 ## Menjalankan
 1. Jalankan SQL berurutan lewat Supabase SQL Editor (yang sudah pernah dijalankan boleh dilewati):
-   - migrasi: `000` (lewati jika `profiles` sudah ada), `001`, `002`, `003`, `006`, `007`, `008`, `009`, `010`, `011`, `012`, `013`, `014`, `015`, `016`, `017`, `018`, `019`;
+   - migrasi: `000` (lewati jika `profiles` sudah ada), `001`, `002`, `003`, `006`, `007`, `008`, `009`, `010`, `011`, `012`, `013`, `014`, `015`, `016`, `017`, `018`, `019`, `020`;
    - konten: file di `migrations/seed/` (urutan ada di `migrations/seed/README.md`).
 2. Salin `.env.example` menjadi `.env` lalu isi `DATABASE_URL` dan `JWT_SECRET`.
    Server **tidak** membaca file `.env` sendiri: muat dulu ke shell, mis. di Git Bash
@@ -120,7 +120,7 @@ di layanan terpisah. Di macOS, batas memori tidak ditegakkan (keterbatasan OS).
 Email dikirim lewat HTTP API Brevo (gratis 300 email/hari), jadi tidak bergantung pada port SMTP.
 
 0. **Supabase**: jalankan migrasi lalu seed (lihat *Menjalankan* di atas). Checklist:
-   - [ ] migrasi `000`–`019` (tidak ada `004`/`005`, keduanya sudah dihapus);
+   - [ ] migrasi `000`–`020` (tidak ada `004`/`005`, keduanya sudah dihapus);
    - [ ] **`015_kunci_data_api.sql` wajib**: mengunci semua tabel dari Data API Supabase (tanpa ini,
      `profiles.password_hash` bisa dibaca siapa pun yang punya anon key). Jalankan ulang setiap kali
      menambah tabel baru. Cek: query di akhir file 015 harus kosong;

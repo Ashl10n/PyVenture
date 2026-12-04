@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar.jsx";
 import PageState from "../components/PageState.jsx";
 import ExpeditionTrail from "../components/ExpeditionTrail.jsx";
 import { getExercise, getExerciseContext, nextHint, runCode, submitCode, userKey } from "../lib/api.js";
-import { DIFFICULTY } from "../lib/learning.js";
+import { DIFFICULTY, normalizeOutput, sameOutput } from "../lib/learning.js";
 import { moduleSceneFor } from "../lib/scenes.js";
 import { errorLineOf, parsePyError } from "../lib/pyerrors.js";
 import { CodeArea, ErrorExplain } from "../components/CodeErrors.jsx";
@@ -48,7 +48,7 @@ function scoutOf(r, { hazard }) {
   if (r.timed_out) return { type: "scout", ok: false, note: `${hazard.timeout}: waktu habis di jalur contoh. Cek perulangan tak berujung.` };
   if (r.exit_code !== 0) return { type: "scout", ok: false, note: `${hazard.runtime}: kode error di jalur contoh. Lihat pesan di terminal.` };
   if (r.expected != null) {
-    const same = r.call ? r.return_value === r.expected : r.stdout.trimEnd() === r.expected.trimEnd();
+    const same = r.call ? String(r.return_value).trim() === r.expected.trim() : sameOutput(r.stdout, r.expected);
     if (!same) return { type: "scout", ok: false, note: "Jalur contoh belum sesuai: hasil berbeda dari contoh. Bandingkan di terminal." };
   }
   return { type: "scout", ok: true };
@@ -204,7 +204,7 @@ function QuestEditor({ ex, ctx }) {
         else if (r.exit_code !== 0) out.push({ kind: "err", text: lastLine(r.stderr) });
         else out.push({ kind: "out", text: "return: " + (r.return_value ?? "(tidak ada)") });
         if (r.expected != null && !r.timed_out && r.exit_code === 0) {
-          const same = r.return_value === r.expected;
+          const same = String(r.return_value).trim() === r.expected.trim();
           let text = same ? "✓ Sama dengan return contoh" : "✗ Return yang diharapkan: " + r.expected;
           if (!same && r.return_value === "None") text += "\n(Fungsimu belum me-return nilai. Gunakan return, bukan print.)";
           out.push({ kind: same ? "ok" : "err", text });
@@ -216,8 +216,8 @@ function QuestEditor({ ex, ctx }) {
         else if (r.exit_code !== 0) out.push({ kind: "err", text: lastLine(r.stderr) });
         else if (!r.stdout) out.push({ kind: "out", text: "(tidak ada output)" });
         if (r.expected != null && !r.timed_out && r.exit_code === 0) {
-          const same = r.stdout.trimEnd() === r.expected.trimEnd();
-          out.push({ kind: same ? "ok" : "err", text: same ? "✓ Sama dengan output contoh" : "✗ Berbeda dari output contoh:\n" + r.expected });
+          const same = sameOutput(r.stdout, r.expected);
+          out.push({ kind: same ? "ok" : "err", text: same ? "✓ Sama dengan output contoh" : "✗ Berbeda dari output contoh:\n" + normalizeOutput(r.expected) });
         }
       }
       setLines(out);

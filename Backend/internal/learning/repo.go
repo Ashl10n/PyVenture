@@ -70,9 +70,14 @@ func samplesOf(tests []TestCase) []SampleTest {
 }
 
 // TestCases mengambil SEMUA test (termasuk hidden) untuk keperluan penilaian.
+// Karakter CR (\r) dibuang: seed yang dijalankan dari file berakhiran baris Windows
+// (CRLF) menyimpan "\r\n", padahal program peserta di server Linux mencetak "\n",
+// dan input() akan ikut membawa "\r" ke dalam teks.
 func (r *Repo) TestCases(ctx context.Context, exerciseID int) ([]TestCase, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-		SELECT input, expected_output, is_hidden, match_mode, description FROM test_cases
+		SELECT replace(input, chr(13), ''), replace(expected_output, chr(13), ''),
+		       is_hidden, match_mode, description
+		FROM test_cases
 		WHERE exercise_id = $1 ORDER BY position`, exerciseID)
 	if err != nil {
 		return nil, err

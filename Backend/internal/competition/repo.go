@@ -153,7 +153,7 @@ func (r *Repo) problems(ctx context.Context, competitionID int, userID string) (
 
 	// Satu query untuk semua contoh (bukan satu query per soal).
 	srows, err := r.DB.QueryContext(ctx, `
-		SELECT exercise_id, input, expected_output, match_mode FROM test_cases
+		SELECT exercise_id, replace(input, chr(13), ''), replace(expected_output, chr(13), ''), match_mode FROM test_cases
 		WHERE exercise_id = ANY($1) AND NOT is_hidden
 		ORDER BY exercise_id, position`, pq.Array(ids))
 	if err != nil {

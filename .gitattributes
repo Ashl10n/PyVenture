@@ -1,0 +1,3 @@
+# Seed/migrasi SQL harus LF: kalau ter-checkout CRLF lalu disalin ke Supabase,
+# "\r\n" ikut tersimpan di output test case dan jawaban benar dinilai salah.
+*.sql text eol=lf
