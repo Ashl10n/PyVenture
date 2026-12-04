@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import Landing from "./Landing.jsx";
 import AuthPage from "./pages/authpage.jsx";
+import Navbar from "./components/Navbar.jsx";
 import PageState from "./components/PageState.jsx";
 import { getProgress, getSession, getStage, isAdmin } from "./lib/api.js";
 import { useApi } from "./lib/useApi.js";
@@ -46,10 +47,17 @@ async function nextStep() {
   return current ? "/quest/" + current.slug : "/modul/" + slug;
 }
 
+/* Tujuan redirect bisa halaman kuis/modul; state.navTab membuat Navbar tetap menyorot
+   "Quest & Latihan" karena user datang dari tab itu. */
 function QuestIndex() {
   const { data: path, error } = useApi(nextStep, []);
-  if (path) return <Navigate to={path} replace />;
-  return <PageState error={error} backTo="/modul" backLabel="Ke Daftar Modul" />;
+  if (path) return <Navigate to={path} replace state={{ navTab: "quest" }} />;
+  return (
+    <>
+      <Navbar active="quest" />
+      <PageState error={error} backTo="/modul" backLabel="Ke Daftar Modul" />
+    </>
+  );
 }
 
 export default function App() {

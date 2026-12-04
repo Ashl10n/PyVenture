@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { clearSession, getMap } from "../lib/api.js";
 import { useApi } from "../lib/useApi.js";
 import "./Navbar.css";
@@ -63,9 +63,13 @@ function search(index, query) {
     .slice(0, 6);
 }
 
-/* active: "home" | "modul" | "quest" | "kompetisi" */
-export default function Navbar({ active }) {
+/* active: "home" | "modul" | "quest" | "kompetisi"
+   Halaman yang dibuka lewat redirect tab lain membawa state.navTab (mis. tab "Quest & Latihan"
+   mengarah ke kuis modul yang belum lulus); tab itulah yang disorot, bukan default halaman. */
+export default function Navbar({ active: pageTab }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const active = TABS.some((t) => t.key === state?.navTab) ? state.navTab : pageTab;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
