@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,8 @@ func cors(origins []string, next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", o)
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+			// Hasil preflight di-cache browser 10 menit: tidak perlu OPTIONS sebelum tiap request.
+			w.Header().Set("Access-Control-Max-Age", "600")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -145,6 +148,28 @@ func logRequests(next http.Handler) http.Handler {
 	})
 }
 
+// recoverPanic menangkap panic di handler supaya klien mendapat JSON 500
+// (bukan koneksi terputus) dan stack trace tercatat di log.
+func recoverPanic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if v == http.ErrAbortHandler { // sengaja dihentikan: biarkan net/http menanganinya
+				panic(v)
+			}
+			log.Printf("PANIC %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
+			if !sw.wroteHeader { // header belum terkirim: masih bisa membalas 500
+				httpx.Error(sw, http.StatusInternalServerError, "Server sedang bermasalah. Coba lagi sebentar lagi.")
+			}
+		}()
+		next.ServeHTTP(sw, r)
+	})
+}
+
 // statusWriter mencatat status code respons untuk log.
 type statusWriter struct {
 	http.ResponseWriter
@@ -157,6 +182,12 @@ func (s *statusWriter) WriteHeader(code int) {
 		s.status, s.wroteHeader = code, true
 	}
 	s.ResponseWriter.WriteHeader(code)
+}
+
+// Write tanpa WriteHeader berarti status 200 sudah terkirim.
+func (s *statusWriter) Write(p []byte) (int, error) {
+	s.wroteHeader = true
+	return s.ResponseWriter.Write(p)
 }
 
 // rateRule: batas request untuk endpoint yang cocok. Kunci bucket = user (header

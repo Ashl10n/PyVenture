@@ -133,3 +133,40 @@ func TestRateLimitCodeExecPerUser(t *testing.T) {
 		t.Fatalf("user b (IP sama) tidak boleh ikut terblokir: status %d", c)
 	}
 }
+
+func TestCORSPreflightMaxAge(t *testing.T) {
+	h := cors([]string{"https://a.com"}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	req := httptest.NewRequest(http.MethodOptions, "/api/x", nil)
+	req.Header.Set("Origin", "https://a.com")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Max-Age"); got != "600" {
+		t.Errorf("Access-Control-Max-Age = %q, mau 600", got)
+	}
+}
+
+func TestRecoverPanicReturnsJSON500(t *testing.T) {
+	h := compress(recoverPanic(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/x", nil))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, mau 500", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"error"`) {
+		t.Errorf("body bukan JSON error: %q", rec.Body.String())
+	}
+}
+
+func TestRecoverPanicAfterWriteKeepsResponse(t *testing.T) {
+	h := recoverPanic(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("sebagian"))
+		panic("boom")
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/x", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "sebagian" {
+		t.Errorf("respons berubah setelah panic: %d %q", rec.Code, rec.Body.String())
+	}
+}

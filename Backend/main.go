@@ -62,6 +62,9 @@ func main() {
 	cancelCheck()
 	log.Printf("APP_ENV=%s, sandbox: %s, email: %s", cfg.Env, runner.Isolation(), cfg.MailProvider)
 	log.Printf("CORS diizinkan untuk: %s", strings.Join(cfg.CORSOrigins, ", "))
+	if cfg.IsProduction() && len(cfg.AdminEmails) == 0 {
+		log.Print("PERINGATAN: ADMIN_EMAILS kosong, tidak ada yang bisa membuat kompetisi")
+	}
 	judge := learning.NewJudge(runner, cfg.MaxConcurrent) // dipakai bersama Learning & Kompetisi
 	learningRepo := &learning.Repo{DB: db}
 	courseRepo := &course.Repo{DB: db}
@@ -73,7 +76,7 @@ func main() {
 	competitionH := &competition.Handler{Repo: &competition.Repo{DB: db}, Learning: learningRepo, Judge: judge, IsAdmin: authSvc.IsAdmin}
 
 	mux := http.NewServeMux()
-	// Health check Render: server hidup DAN database bisa dihubungi.
+	// Health check Railway/Render: server hidup DAN database bisa dihubungi.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
@@ -98,10 +101,11 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           cors(cfg.CORSOrigins, logRequests(rateLimit(defaultRateRules(), cfg.ClientIPHeader, compress(mux)))),
+		Handler:           cors(cfg.CORSOrigins, logRequests(rateLimit(defaultRateRules(), cfg.ClientIPHeader, compress(recoverPanic(mux))))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      60 * time.Second, // harus > total waktu penilaian
+		IdleTimeout:       120 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
