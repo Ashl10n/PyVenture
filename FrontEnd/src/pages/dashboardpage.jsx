@@ -116,7 +116,11 @@ function Dashboard({ progress: p, board }) {
         <div className="dash-col">
           <section className="dash-card" aria-label="Profil">
             <div className="dash-profile-head">
-              <h2 className="dash-profile-name">{p.username}</h2>
+              <h2 className="dash-profile-name">
+                <Link to={"/u/" + encodeURIComponent(p.username)} className="dash-user-link">
+                  {p.username}
+                </Link>
+              </h2>
               <span className="dash-profile-xp">
                 {p.next_level_xp ? `${pct}% • ${p.total_xp} / ${p.next_level_xp} EXP` : `${p.total_xp} EXP • Level maksimal`}
               </span>
@@ -201,7 +205,9 @@ function Dashboard({ progress: p, board }) {
               {podium.map((e) => (
                 <div className={"dash-podium-item rank-" + e.rank} key={e.username}>
                   <strong>
-                    {e.username}
+                    <Link to={"/u/" + encodeURIComponent(e.username)} className="dash-user-link">
+                      {e.username}
+                    </Link>
                     {e.is_me && <span className="dash-sr"> (kamu)</span>}
                   </strong>
                   <span className="dash-podium-xp">{fmt(e.score)}</span>
@@ -219,7 +225,9 @@ function Dashboard({ progress: p, board }) {
                 <span className="dash-avatar">{e.is_me ? "" : initials(e.username)}</span>
                 <span className="dash-rank-name">
                   <b>
-                    {e.username}
+                    <Link to={"/u/" + encodeURIComponent(e.username)} className="dash-user-link">
+                      {e.username}
+                    </Link>
                     {e.is_me && <span className="dash-sr"> (kamu)</span>}
                   </b>
                   <small>{e.badges} badge</small>

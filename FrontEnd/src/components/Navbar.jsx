@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { clearSession, getMap } from "../lib/api.js";
+import { clearSession, getMap, getSession } from "../lib/api.js";
+import { loadMe, onMeChange, resetMe } from "../lib/me.js";
 import { useApi } from "../lib/useApi.js";
+import Avatar from "./Avatar.jsx";
 import "./Navbar.css";
 
 const TABS = [
@@ -63,7 +65,82 @@ function search(index, query) {
     .slice(0, 6);
 }
 
-/* active: "home" | "modul" | "quest" | "kompetisi"
+/* Menu akun di kanan Navbar: avatar -> Profil saya, Teman, Pengaturan, Keluar. */
+function AccountMenu({ active, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const [me, setMeState] = useState(null);
+  const ref = useRef(null);
+  const session = getSession()?.user;
+
+  useEffect(() => {
+    let alive = true;
+    loadMe().then((p) => alive && setMeState(p), () => {});
+    const off = onMeChange((p) => setMeState(p));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    const onKey = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const user = me ?? session ?? {};
+  const requests = me?.friend_requests ?? 0;
+  const profilePath = "/u/" + encodeURIComponent(user.username ?? "");
+
+  return (
+    <div className="nv-account" ref={ref}>
+      <button
+        type="button"
+        className={"nv-account-btn" + (active === "profil" || active === "teman" ? " is-active" : "")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={"Menu akun" + (requests ? `, ${requests} permintaan pertemanan` : "")}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Avatar user={user} size={28} />
+        {requests > 0 && <span className="nv-dot" aria-hidden="true" />}
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="nv-menu" role="menu">
+          <div className="nv-menu-head">
+            <b>{user.display_name || user.username}</b>
+            <small>@{user.username}</small>
+          </div>
+          <Link role="menuitem" to={profilePath} className="nv-menu-item" onClick={() => setOpen(false)}>
+            Profil saya
+          </Link>
+          <Link role="menuitem" to="/teman" className="nv-menu-item" onClick={() => setOpen(false)}>
+            Teman
+            {requests > 0 && <span className="nv-menu-count">{requests}</span>}
+          </Link>
+          <Link role="menuitem" to="/pengaturan" className="nv-menu-item" onClick={() => setOpen(false)}>
+            Pengaturan profil
+          </Link>
+          <button role="menuitem" type="button" className="nv-menu-item is-danger" onClick={onLogout}>
+            Keluar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* active: "home" | "modul" | "quest" | "kompetisi" | "profil" | "teman"
    Halaman yang dibuka lewat redirect tab lain membawa state.navTab (mis. tab "Quest & Latihan"
    mengarah ke kuis modul yang belum lulus); tab itulah yang disorot, bukan default halaman. */
 export default function Navbar({ active: pageTab }) {
@@ -91,6 +168,7 @@ export default function Navbar({ active: pageTab }) {
   const logout = () => {
     clearSession();
     indexPromise = null;
+    resetMe();
     navigate("/login", { replace: true });
   };
 
@@ -193,9 +271,7 @@ export default function Navbar({ active: pageTab }) {
           )}
         </div>
 
-        <button type="button" className="nv-logout" onClick={logout}>
-          Keluar
-        </button>
+        <AccountMenu active={active} onLogout={logout} />
       </div>
     </header>
   );

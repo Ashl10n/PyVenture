@@ -23,6 +23,9 @@ const CompetitionPage = lazy(() => import("./pages/competitionpage.jsx"));
 const CompetitionWorkspace = lazy(() => import("./pages/competitionworkspace.jsx"));
 const CompetitionCreatePage = lazy(() => import("./pages/competitioncreate.jsx"));
 const CompetitionJoinPage = lazy(() => import("./pages/competitionjoin.jsx"));
+const ProfilePage = lazy(() => import("./pages/profilepage.jsx"));
+const FriendsPage = lazy(() => import("./pages/friendspage.jsx"));
+const SettingsPage = lazy(() => import("./pages/settingspage.jsx"));
 
 /* Semua halaman di dalamnya butuh login; tanpa sesi -> /login (lalu kembali ke sini). */
 function RequireAuth() {
@@ -83,6 +86,9 @@ export default function App() {
           />
           <Route path="/kompetisi/gabung/:code" element={<CompetitionJoinPage />} />
           <Route path="/kompetisi/:slug" element={<CompetitionWorkspace />} />
+          <Route path="/u/:username" element={<ProfilePage />} />
+          <Route path="/teman" element={<FriendsPage />} />
+          <Route path="/pengaturan" element={<SettingsPage />} />
           <Route path="/quest" element={<QuestIndex />} />
           <Route path="/quest/:slug" element={<CodePage />} />
           <Route path="/quest/:slug/hasil" element={<ResultPage />} />

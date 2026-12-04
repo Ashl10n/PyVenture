@@ -69,27 +69,125 @@
   min-width: 200px;
 }
 
-.nv-logout {
+/* ---------- Menu akun ---------- */
+.nv-account {
+  position: relative;
   flex: none;
-  padding: 7px 12px;
-  border: 1px solid rgba(157, 176, 204, 0.4);
-  border-radius: 6px;
+}
+
+.nv-account-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 3px;
+  border: 1px solid rgba(157, 176, 204, 0.3);
+  border-radius: 999px;
   background: none;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
   color: #9db0cc;
   cursor: pointer;
 }
 
-.nv-logout:hover {
-  color: #fff;
+.nv-account-btn:hover,
+.nv-account-btn[aria-expanded="true"],
+.nv-account-btn.is-active {
   border-color: #fff;
+  color: #fff;
 }
 
-.nv-logout:focus-visible {
-  outline: 2px solid #fff;
+.nv-account-btn:focus-visible,
+.nv-menu-item:focus-visible {
+  outline: 2px solid #7fb5e8;
   outline-offset: 2px;
+}
+
+.nv-dot {
+  position: absolute;
+  top: 1px;
+  left: 23px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff8a63;
+  box-shadow: 0 0 0 2px #0c182b;
+}
+
+.nv-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 220px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #0c182b;
+  border: 1px solid rgba(140, 175, 225, 0.25);
+  border-radius: 10px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+}
+
+.nv-menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(140, 175, 225, 0.16);
+  min-width: 0;
+}
+
+.nv-menu-head b {
+  font-size: 13px;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nv-menu-head small {
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 9px;
+  color: #8fa3c2;
+}
+
+.nv-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: #c9d6ea;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.nv-menu-item:hover {
+  background: #1b3560;
+  color: #fff;
+}
+
+.nv-menu-item.is-danger {
+  color: #ff9a8a;
+}
+
+.nv-menu-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ff8a63;
+  color: #2a140c;
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .nv-search {
@@ -200,7 +298,16 @@
   }
 
   .nv-tabs {
+    order: 2;
+    flex: 1 1 100%;
     overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  /* Menu akun tetap di kanan atas, sebaris dengan logo. */
+  .nv-account {
+    order: 1;
+    margin-left: auto;
   }
 
   .nv-tab {

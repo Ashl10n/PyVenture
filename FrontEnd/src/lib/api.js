@@ -52,6 +52,20 @@ export const safeNext = (path) =>
 // Hanya untuk menyembunyikan menu admin; server tetap menolak non-admin (403).
 export const isAdmin = () => Boolean(getSession()?.user?.is_admin);
 
+// Setelah username diganti di pengaturan, sesi yang tersimpan ikut diperbarui.
+export function updateSessionUser(patch) {
+  for (const store of [localStorage, sessionStorage]) {
+    const raw = store.getItem(SESSION_KEY);
+    if (!raw) continue;
+    try {
+      const s = JSON.parse(raw);
+      store.setItem(SESSION_KEY, JSON.stringify({ ...s, user: { ...s.user, ...patch } }));
+    } catch {
+      /* sesi rusak: biarkan, getSession akan mengabaikannya */
+    }
+  }
+}
+
 export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_KEY);
@@ -60,8 +74,10 @@ export function clearSession() {
 /* ---------- Request ---------- */
 // Melempar Error dengan pesan dari backend; err.status = kode HTTP.
 // 401 (token kedaluwarsa/tidak valid) -> sesi dihapus dan user diarahkan ke /login.
+// body berupa Blob (mis. gambar avatar) dikirim apa adanya, selain itu sebagai JSON.
 async function request(path, { method = "GET", body, auth = true } = {}) {
-  const headers = { "Content-Type": "application/json" };
+  const raw = body instanceof Blob;
+  const headers = { "Content-Type": raw ? body.type || "application/octet-stream" : "application/json" };
   if (auth) headers.Authorization = `Bearer ${getSession()?.token ?? ""}`;
 
   let res;
@@ -69,7 +85,7 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
     throw new Error("Tidak bisa terhubung ke server. Cek koneksi internetmu, lalu coba lagi.");
@@ -87,7 +103,9 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
         ? "Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi."
         : res.status >= 500
           ? "Server sedang bermasalah. Coba lagi sebentar lagi."
-          : "Terjadi kesalahan pada server.";
+          : res.status === 413
+            ? "File terlalu besar."
+            : "Terjadi kesalahan pada server.";
     const err = new Error(data.error || fallback);
     err.status = res.status;
     throw err;
@@ -96,6 +114,8 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
 }
 
 const get = (path) => request(path);
+const put = (path, body) => request(path, { method: "PUT", body });
+const del = (path) => request(path, { method: "DELETE" });
 const post = (path, body) => request(path, { method: "POST", body: body ?? {} });
 
 /* ---------- Auth ---------- */
@@ -167,3 +187,25 @@ export const runProblem = (slug, label, code, stdin) =>
   post(`/api/competitions/${slug}/problems/${label}/run`, stdin === undefined ? { code } : { code, stdin });
 export const submitProblem = (slug, label, code) =>
   post(`/api/competitions/${slug}/problems/${label}/submit`, { code });
+
+/* ---------- Profil & teman ---------- */
+// URL gambar avatar/banner dari backend ("/api/media/...") -> URL lengkap.
+export const mediaUrl = (path) => (path ? API_URL + path : null);
+
+export const getMyProfile = () => get("/api/me/profile");
+// data: { username?, display_name?, bio?, location?, banner_preset?, accent? }
+export const updateProfile = (data) => put("/api/me/profile", data);
+export const changePassword = (current_password, new_password) =>
+  put("/api/me/password", { current_password, new_password });
+// kind = "avatar" | "banner"; blob = gambar yang sudah dikecilkan (lib/image.js)
+export const uploadMedia = (kind, blob) => put(`/api/me/media/${kind}`, blob);
+export const deleteMedia = (kind) => del(`/api/me/media/${kind}`);
+
+export const getUser = (username) => get(`/api/users/${encodeURIComponent(username)}`);
+export const searchUsers = (q) => get(`/api/users?q=${encodeURIComponent(q)}`);
+
+export const getFriends = () => get("/api/friends");
+const friendPath = (username) => `/api/friends/${encodeURIComponent(username)}`;
+export const addFriend = (username) => post(friendPath(username));
+export const acceptFriend = (username) => post(friendPath(username) + "/accept");
+export const removeFriend = (username) => del(friendPath(username));

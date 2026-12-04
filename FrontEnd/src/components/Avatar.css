@@ -1,0 +1,112 @@
+/* Avatar, warna aksen, dan banner bawaan profil (dipakai Navbar, profil, teman, pengaturan). */
+
+/* ---------- Warna aksen ---------- */
+.accent-peach  { --accent: #ffb396; --accent-2: #ffd9cc; --accent-ink: #2a140c; }
+.accent-ice    { --accent: #7fb5e8; --accent-2: #c4e0fb; --accent-ink: #0b1a2e; }
+.accent-mint   { --accent: #6fd6b0; --accent-2: #bff0dc; --accent-ink: #0a2219; }
+.accent-violet { --accent: #b49cf5; --accent-2: #ddd1ff; --accent-ink: #1b1036; }
+.accent-gold   { --accent: #f2c35b; --accent-2: #fbe3a6; --accent-ink: #2b1d02; }
+
+/* ---------- Avatar ---------- */
+.av {
+  --av-size: 36px;
+  flex: none;
+  position: relative;
+  width: var(--av-size);
+  height: var(--av-size);
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--accent-ink);
+  font-family: "Space Grotesk", "Segoe UI", Arial, sans-serif;
+  font-size: calc(var(--av-size) * 0.38);
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.av-ring {
+  box-shadow: 0 0 0 4px #0b1628, 0 0 0 6px var(--accent);
+}
+
+/* ---------- Banner bawaan ---------- */
+/* Siluet pegunungan (dipakai beberapa preset) */
+.banner-summit,
+.banner-forest,
+.banner-midnight {
+  --ridge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1500 500' preserveAspectRatio='none'%3E%3Cpath d='M0 500V360l140-90 110 60 170-170 150 130 120-70 200 180 160-150 140 90 170-120 140 110v160z' fill='%23000' fill-opacity='.38'/%3E%3Cpath d='M0 500V420l180-70 160 60 200-110 180 100 190-80 170 90 210-120 210 110v20z' fill='%23000' fill-opacity='.5'/%3E%3C/svg%3E");
+}
+
+.banner-summit {
+  background:
+    var(--ridge) bottom / 100% 70% no-repeat,
+    radial-gradient(circle at 72% 62%, rgba(255, 217, 204, 0.95) 0 6%, rgba(255, 179, 150, 0.55) 12%, transparent 34%),
+    linear-gradient(180deg, #1c3d66 0%, #6f5f8d 48%, #ff9f7f 100%);
+}
+
+.banner-aurora {
+  background:
+    radial-gradient(ellipse 60% 80% at 20% 10%, rgba(111, 214, 176, 0.75), transparent 60%),
+    radial-gradient(ellipse 50% 70% at 70% 0%, rgba(180, 156, 245, 0.7), transparent 60%),
+    radial-gradient(ellipse 40% 60% at 95% 70%, rgba(127, 181, 232, 0.5), transparent 60%),
+    linear-gradient(180deg, #0b1830, #10263f);
+}
+
+.banner-ember {
+  background:
+    radial-gradient(circle at 15% 120%, rgba(255, 210, 120, 0.9), transparent 45%),
+    radial-gradient(circle at 85% 110%, rgba(255, 98, 64, 0.85), transparent 50%),
+    linear-gradient(160deg, #2a0f1c 0%, #7a2430 55%, #ff8a63 100%);
+}
+
+.banner-forest {
+  background:
+    var(--ridge) bottom / 100% 75% no-repeat,
+    radial-gradient(circle at 25% 30%, rgba(242, 195, 91, 0.55), transparent 30%),
+    linear-gradient(180deg, #2f5a4a 0%, #1f4436 55%, #0f241c 100%);
+}
+
+.banner-ocean {
+  background:
+    repeating-linear-gradient(170deg, rgba(255, 255, 255, 0.06) 0 2px, transparent 2px 26px),
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(196, 224, 251, 0.55), transparent 70%),
+    linear-gradient(180deg, #2a6fa8 0%, #17375d 60%, #0b1830 100%);
+}
+
+.banner-midnight {
+  background:
+    var(--ridge) bottom / 100% 55% no-repeat,
+    radial-gradient(1.5px 1.5px at 10% 20%, #fff, transparent),
+    radial-gradient(1px 1px at 30% 40%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 55% 15%, #fff, transparent),
+    radial-gradient(1px 1px at 70% 35%, #fff, transparent),
+    radial-gradient(2px 2px at 85% 12%, #fff, transparent),
+    radial-gradient(1px 1px at 92% 45%, #fff, transparent),
+    radial-gradient(1px 1px at 42% 8%, #fff, transparent),
+    radial-gradient(circle at 80% 22%, rgba(196, 224, 251, 0.35) 0 4%, transparent 12%),
+    linear-gradient(180deg, #050b18 0%, #0c1a31 70%, #17375d 100%);
+}
+
+/* ---------- Kerangka banner ---------- */
+.pf-banner {
+  position: relative;
+  overflow: hidden;
+  background-color: #17375d;
+}
+
+.pf-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
