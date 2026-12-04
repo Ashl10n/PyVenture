@@ -1,13 +1,17 @@
-// Package quiz: kuis pilihan ganda per modul (syarat membuka tantangan).
+// Package quiz: kuis per modul (syarat membuka tantangan).
 //
 // Aturan (SISTEM BADGE DAN NILAI): tiap percobaan mengundi soal dari bank soal modul,
 // lulus jika benar >= quiz_pass_min, percobaan tidak dibatasi, poin = 2 per soal benar
 // dari percobaan yang lulus. Setelah lulus, kuis tidak bisa diulang (poin tidak berubah).
+//
+// Jenis soal (lihat judge.go): pilihan ganda (single), pilih semua yang benar (multiple,
+// checkbox), dan susun urutan (order, drag & drop). Multiple dan order dinilai semua-atau-tidak.
 package quiz
 
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -60,16 +64,17 @@ type Status struct {
 
 type Option struct {
 	ID      int    `json:"id"`
-	Label   string `json:"label"`
+	Label   string `json:"label,omitempty"` // kosong untuk soal susun urutan (label bisa membocorkan urutan)
 	Content string `json:"content"`
 }
 
 type Question struct {
 	ID       int      `json:"id"`
 	Position int      `json:"position"`
+	Kind     string   `json:"kind"` // single | multiple | order
 	Question string   `json:"question"`
 	Code     string   `json:"code_snippet"`
-	Options  []Option `json:"options"`
+	Options  []Option `json:"options"` // soal order: urutan awal teracak, tidak pernah langsung benar
 }
 
 type Attempt struct {
@@ -79,11 +84,14 @@ type Attempt struct {
 }
 
 type Answer struct {
-	QuestionID    int    `json:"question_id"`
-	ChosenOption  int    `json:"chosen_option_id"`
-	CorrectOption int    `json:"correct_option_id"`
-	IsCorrect     bool   `json:"is_correct"`
-	Explanation   string `json:"explanation"`
+	QuestionID    int     `json:"question_id"`
+	Kind          string  `json:"kind"`
+	ChosenOption  int     `json:"chosen_option_id"`   // pilihan pertama (kompatibel dengan format lama)
+	CorrectOption int     `json:"correct_option_id"`  // jawaban benar pertama
+	Chosen        []int64 `json:"chosen_option_ids"`  // semua pilihan / urutan user
+	Correct       []int64 `json:"correct_option_ids"` // semua jawaban benar / urutan benar
+	IsCorrect     bool    `json:"is_correct"`
+	Explanation   string  `json:"explanation"`
 }
 
 type Result struct {
@@ -210,9 +218,12 @@ func (h *Handler) openOrCreate(ctx context.Context, userID string, st *course.St
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO quiz_attempt_answers (attempt_id, question_id, position)
 		SELECT $1, q.id, ROW_NUMBER() OVER (ORDER BY random())
-		FROM (SELECT id FROM quiz_questions
-		      WHERE stage_id = $2 AND is_active
-		      ORDER BY random()
+		FROM (SELECT id FROM (
+		          SELECT id, kind, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY random()) AS rk
+		          FROM quiz_questions WHERE stage_id = $2 AND is_active) b
+		      -- satu soal tiap jenis non-single (checkbox, susun urutan) selalu ikut, sisanya pilihan
+		      -- ganda; soal non-single lain hanya dipakai bila pilihan ganda tidak cukup
+		      ORDER BY (b.kind <> 'single' AND b.rk = 1) DESC, (b.kind = 'single') DESC, random()
 		      LIMIT (SELECT quiz_question_count FROM stages WHERE id = $2)) q`, id, st.ID)
 	if err != nil {
 		return 0, err
@@ -228,21 +239,27 @@ func (h *Handler) loadAttempt(ctx context.Context, id int64) (*Attempt, error) {
 	if err := h.DB.QueryRowContext(ctx, `SELECT started_at FROM quiz_attempts WHERE id = $1`, id).Scan(&a.StartedAt); err != nil {
 		return nil, err
 	}
+	// Soal susun urutan: pilihan diacak tetap per percobaan (md5), supaya urutan sama saat
+	// halaman dimuat ulang; jenis lain urut label A, B, C, ...
 	rows, err := h.DB.QueryContext(ctx, `
-		SELECT q.id, x.position, q.question, q.code_snippet, o.id, o.label, o.content
+		SELECT q.id, x.position, q.kind, q.question, q.code_snippet, o.id, o.label, o.content,
+		       COALESCE(o.sort_order, 0)
 		FROM quiz_attempt_answers x
 		JOIN quiz_questions q ON q.id = x.question_id
 		JOIN quiz_options o ON o.question_id = q.id
 		WHERE x.attempt_id = $1
-		ORDER BY x.position, o.label`, id)
+		ORDER BY x.position,
+		         CASE WHEN q.kind = 'order' THEN md5(o.id::text || ':' || x.attempt_id::text) ELSE o.label END`, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	sortOrder := map[int64]int{} // id pilihan -> urutan benar (soal order)
 	for rows.Next() {
 		var q Question
 		var o Option
-		if err := rows.Scan(&q.ID, &q.Position, &q.Question, &q.Code, &o.ID, &o.Label, &o.Content); err != nil {
+		var so int
+		if err := rows.Scan(&q.ID, &q.Position, &q.Kind, &q.Question, &q.Code, &o.ID, &o.Label, &o.Content, &so); err != nil {
 			return nil, err
 		}
 		if n := len(a.Questions); n == 0 || a.Questions[n-1].ID != q.ID {
@@ -250,9 +267,38 @@ func (h *Handler) loadAttempt(ctx context.Context, id int64) (*Attempt, error) {
 			a.Questions = append(a.Questions, q)
 		}
 		last := &a.Questions[len(a.Questions)-1]
+		if q.Kind == KindOrder {
+			o.Label = ""
+			sortOrder[int64(o.ID)] = so
+		}
 		last.Options = append(last.Options, o)
 	}
-	return a, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range a.Questions {
+		if q := &a.Questions[i]; q.Kind == KindOrder {
+			q.Options = startOrder(q.Options, sortOrder)
+		}
+	}
+	return a, nil
+}
+
+// startOrder: urutan awal soal susun urutan tidak boleh kebetulan sudah benar.
+func startOrder(opts []Option, sortOrder map[int64]int) []Option {
+	shown := make([]int64, len(opts))
+	byID := make(map[int64]Option, len(opts))
+	for i, o := range opts {
+		shown[i] = int64(o.ID)
+		byID[int64(o.ID)] = o
+	}
+	key := slices.Clone(shown)
+	slices.SortStableFunc(key, func(a, b int64) int { return sortOrder[a] - sortOrder[b] })
+	out := make([]Option, 0, len(opts))
+	for _, id := range unsolvedOrder(shown, key) {
+		out = append(out, byID[id])
+	}
+	return out
 }
 
 // submit menilai percobaan: hanya pemilik, sekali saja, semua soal wajib dijawab,
@@ -264,20 +310,24 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Answers map[string]int `json:"answers"` // question_id -> option_id
+		// question_id -> option_id (single) atau [option_id, ...] (multiple: pilihan, order: urutan)
+		Answers map[string]json.RawMessage `json:"answers"`
 	}
 	if err := httpx.Decode(w, r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "body JSON tidak valid")
 		return
 	}
-	answers := map[int]int{}
+	answers := map[int][]int64{}
 	for k, v := range req.Answers {
 		qid, err := strconv.Atoi(k)
 		if err != nil {
 			httpx.Error(w, http.StatusBadRequest, "id soal tidak valid")
 			return
 		}
-		answers[qid] = v
+		if answers[qid], err = parseAnswer(v); err != nil {
+			httpx.Error(w, http.StatusBadRequest, "format jawaban soal "+k+" tidak valid")
+			return
+		}
 	}
 
 	userID := auth.UserID(r.Context())
@@ -290,7 +340,7 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusConflict, "percobaan ini sudah dikumpulkan, mulai percobaan baru")
 		return
 	case errors.Is(err, errIncomplete):
-		httpx.Error(w, http.StatusBadRequest, "semua soal wajib dijawab dengan salah satu pilihan yang tersedia")
+		httpx.Error(w, http.StatusBadRequest, "semua soal wajib dijawab dengan pilihan yang tersedia (soal susun urutan: semua langkah)")
 		return
 	case err != nil:
 		httpx.Error(w, http.StatusInternalServerError, "gagal menilai kuis")
@@ -304,7 +354,7 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, res)
 }
 
-func (h *Handler) grade(ctx context.Context, userID string, id int64, answers map[int]int) (*Result, error) {
+func (h *Handler) grade(ctx context.Context, userID string, id int64, answers map[int][]int64) (*Result, error) {
 	tx, err := h.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -328,10 +378,13 @@ func (h *Handler) grade(ctx context.Context, userID string, id int64, answers ma
 		return nil, errFinished
 	}
 
+	// key: id pilihan benar (single/multiple) atau semua id dalam urutan benar (order).
 	rows, err := tx.QueryContext(ctx, `
-		SELECT q.id, q.points, q.explanation,
-		       (SELECT o.id FROM quiz_options o WHERE o.question_id = q.id AND o.is_correct),
-		       ARRAY(SELECT o.id FROM quiz_options o WHERE o.question_id = q.id)
+		SELECT q.id, q.kind, q.points, q.explanation,
+		       ARRAY(SELECT o.id FROM quiz_options o WHERE o.question_id = q.id ORDER BY o.label),
+		       ARRAY(SELECT o.id FROM quiz_options o
+		             WHERE o.question_id = q.id AND (q.kind = 'order' OR o.is_correct)
+		             ORDER BY o.sort_order NULLS LAST, o.label)
 		FROM quiz_attempt_answers x JOIN quiz_questions q ON q.id = x.question_id
 		WHERE x.attempt_id = $1 ORDER BY x.position`, id)
 	if err != nil {
@@ -344,19 +397,22 @@ func (h *Handler) grade(ctx context.Context, userID string, id int64, answers ma
 	var all []graded
 	for rows.Next() {
 		var g graded
-		var correct sql.NullInt64
-		var optionIDs pq.Int64Array
-		if err := rows.Scan(&g.QuestionID, &g.points, &g.Explanation, &correct, &optionIDs); err != nil {
+		var optionIDs, key pq.Int64Array
+		if err := rows.Scan(&g.QuestionID, &g.Kind, &g.points, &g.Explanation, &optionIDs, &key); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		chosen, ok := answers[g.QuestionID]
-		if !ok || !slices.Contains(optionIDs, int64(chosen)) {
+		chosen := answers[g.QuestionID]
+		correct, valid := judge(g.Kind, chosen, optionIDs, key)
+		if !valid {
 			rows.Close()
 			return nil, errIncomplete
 		}
-		g.ChosenOption, g.CorrectOption = chosen, int(correct.Int64)
-		g.IsCorrect = correct.Valid && chosen == g.CorrectOption
+		g.Chosen, g.Correct, g.IsCorrect = chosen, []int64(key), correct
+		g.ChosenOption = int(chosen[0])
+		if len(key) > 0 {
+			g.CorrectOption = int(key[0])
+		}
 		all = append(all, g)
 	}
 	rows.Close()
@@ -369,8 +425,8 @@ func (h *Handler) grade(ctx context.Context, userID string, id int64, answers ma
 
 	for _, g := range all {
 		if _, err := tx.ExecContext(ctx, `
-			UPDATE quiz_attempt_answers SET option_id = $3, is_correct = $4, answered_at = now()
-			WHERE attempt_id = $1 AND question_id = $2`, id, g.QuestionID, g.ChosenOption, g.IsCorrect); err != nil {
+			UPDATE quiz_attempt_answers SET option_id = $3, option_ids = $4, is_correct = $5, answered_at = now()
+			WHERE attempt_id = $1 AND question_id = $2`, id, g.QuestionID, g.ChosenOption, pq.Int64Array(g.Chosen), g.IsCorrect); err != nil {
 			return nil, err
 		}
 		if g.IsCorrect {

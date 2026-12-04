@@ -223,3 +223,175 @@
   outline: 2px solid #5f6c9b;
   outline-offset: 2px;
 }
+
+/* ---------- Jenis soal ---------- */
+.quiz-kind {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: #d3d9f3;
+  color: #2c3550;
+}
+
+.quiz-kind.is-multiple {
+  background: #ffe7b8;
+  color: #6b4500;
+}
+
+.quiz-kind.is-order {
+  background: #cdeedd;
+  color: #1c5b35;
+}
+
+.quiz-opt-text {
+  white-space: pre-wrap;
+}
+
+.quiz-tag {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+/* ---------- Susun urutan (drag & drop) ---------- */
+.quiz-order {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.quiz-order li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #fff;
+  border: 1px solid rgba(27, 36, 56, 0.15);
+  border-radius: 6px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.quiz-order:not(.is-review) li {
+  cursor: grab;
+}
+
+.quiz-order:not(.is-review) li:hover {
+  border-color: #5f6c9b;
+}
+
+.quiz-order li.is-drag {
+  opacity: 0.45;
+}
+
+.quiz-order li.is-over {
+  border-color: #1c6b3a;
+  box-shadow: 0 -3px 0 #1c6b3a inset;
+  transform: translateY(2px);
+}
+
+.quiz-grip {
+  color: #8a93b3;
+  letter-spacing: -2px;
+  user-select: none;
+}
+
+.quiz-order-no {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #1d2233;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.quiz-line {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: pre;
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: #1b2438;
+}
+
+.quiz-order-btns {
+  display: flex;
+  gap: 4px;
+}
+
+.quiz-order-btns button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(27, 36, 56, 0.2);
+  border-radius: 5px;
+  background: #eef1fc;
+  color: #1d2233;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.quiz-order-btns button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.quiz-order-btns button:focus-visible {
+  outline: 2px solid #5f6c9b;
+  outline-offset: 1px;
+}
+
+.quiz-order-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  font-style: italic;
+  color: #5a6382;
+}
+
+.quiz-order-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.quiz-order.is-review {
+  margin-top: 4px;
+}
+
+.quiz-order.is-review li.is-answer {
+  border-color: #1c6b3a;
+  background: #e2f4e8;
+}
+
+.quiz-order.is-review li.is-chosen {
+  border-color: #b3361b;
+  background: #fbe5df;
+}
+
+.quiz-mark {
+  font-weight: 700;
+}
+
+.quiz-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

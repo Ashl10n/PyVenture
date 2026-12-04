@@ -5,7 +5,7 @@ Semua data dan penilaian ada di sini: modul + materi, kuis pilihan ganda, tantan
 
 ## Menjalankan
 1. Jalankan SQL berurutan lewat Supabase SQL Editor (yang sudah pernah dijalankan boleh dilewati):
-   - migrasi: `000` (lewati jika `profiles` sudah ada), `001`, `002`, `003`, `006`, `007`, `008`, `009`, `010`, `011`, `012`, `013`, `014`, `015`, `016`;
+   - migrasi: `000` (lewati jika `profiles` sudah ada), `001`, `002`, `003`, `006`, `007`, `008`, `009`, `010`, `011`, `012`, `013`, `014`, `015`, `016`, `017`;
    - konten: file di `migrations/seed/` (urutan ada di `migrations/seed/README.md`).
 2. Salin `.env.example` menjadi `.env` lalu isi `DATABASE_URL` dan `JWT_SECRET`.
    Server **tidak** membaca file `.env` sendiri: muat dulu ke shell, mis. di Git Bash
@@ -29,7 +29,7 @@ Semua kecuali `/api/auth/*` butuh header `Authorization: Bearer <token>`.
 | POST | /api/sections/{id}/complete | tandai sub-materi sudah dibaca |
 | GET | /api/stages/{slug}/quiz | status kuis modul (lulus?, skor, percobaan berjalan) |
 | POST | /api/stages/{slug}/quiz/attempts | mulai/lanjutkan kuis: soal acak dari bank soal, tanpa kunci |
-| POST | /api/quiz/attempts/{id}/submit | `{"answers": {"<question_id>": <option_id>}}` -> nilai + pembahasan |
+| POST | /api/quiz/attempts/{id}/submit | `{"answers": {"<question_id>": <option_id> \| [<option_id>, ...]}}` (angka untuk pilihan ganda, array untuk checkbox / urutan) -> nilai + pembahasan |
 | GET | /api/exercises/{slug} | soal tantangan, format I/O, contoh, aturan kode, hint, progres |
 | GET | /api/exercises/{slug}/context | header halaman editor: modul + chip E1/E2/M1/H1 |
 | POST | /api/exercises/{slug}/run | Jalankan Kode `{"code", "stdin"?}`: tidak dinilai/disimpan |
@@ -52,6 +52,11 @@ Semua kecuali `/api/auth/*` butuh header `Authorization: Bearer <token>`.
   dikerjakan berurutan E -> M -> H.
 - **Kuis**: 5 soal acak dari bank soal modul, lulus jika benar >= 3, percobaan tidak dibatasi,
   2 poin per soal benar dari percobaan yang lulus. Kuis yang sudah lulus tidak bisa diulang.
+  Tiga jenis soal (`quiz_questions.kind`, migrasi `017`): `single` (pilihan ganda), `multiple`
+  (checkbox, benar jika semua pilihan benar dicentang dan tidak ada yang salah), `order` (drag & drop,
+  benar jika urutannya persis `quiz_options.sort_order`). Tiap percobaan selalu berisi 1 soal `multiple`
+  + 1 soal `order` (bila ada di bank soal), sisanya pilihan ganda. Pilihan soal `order` dikirim teracak
+  dan tidak pernah langsung dalam urutan benar.
 - **Tantangan (strict)**:
   - Aturan kode ("Wajib menggunakan ..." / "Tidak boleh ...") dicek sebelum dijalankan.
     Komentar dan isi string tidak dihitung, dan spasi diabaikan (`print( "5" )` = `print("5")`).
@@ -115,11 +120,11 @@ di layanan terpisah. Di macOS, batas memori tidak ditegakkan (keterbatasan OS).
 Email dikirim lewat HTTP API Brevo (gratis 300 email/hari), jadi tidak bergantung pada port SMTP.
 
 0. **Supabase**: jalankan migrasi lalu seed (lihat *Menjalankan* di atas). Checklist:
-   - [ ] migrasi `000`–`016` (tidak ada `004`/`005`, keduanya sudah dihapus);
+   - [ ] migrasi `000`–`017` (tidak ada `004`/`005`, keduanya sudah dihapus);
    - [ ] **`015_kunci_data_api.sql` wajib**: mengunci semua tabel dari Data API Supabase (tanpa ini,
      `profiles.password_hash` bisa dibaca siapa pun yang punya anon key). Jalankan ulang setiap kali
      menambah tabel baru. Cek: query di akhir file 015 harus kosong;
-   - [ ] seed `00_hapus_kurikulum_contoh.sql` (sekali), `stage1–6`, `learning1–6`, `quiz1–6`, `hints.sql`, `competition1.sql`;
+   - [ ] seed `00_hapus_kurikulum_contoh.sql` (sekali), `stage1–6`, `learning1–6`, `quiz1–6`, `quiz_variasi.sql`, `hints.sql`, `competition1.sql`;
    - [ ] **jangan** jalankan `seed/competition2_uji.sql` di produksi (membuat akun bot & kompetisi uji);
    - [ ] `competition1.sql` berdurasi 24 jam sejak dijalankan: jalankan tepat sebelum kompetisi dibuka;
    - [ ] jangan jalankan ulang `011` setelah `013` (view `user_scores` kembali ke versi lama tanpa XP kompetisi).

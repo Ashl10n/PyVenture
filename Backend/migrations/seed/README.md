@@ -1,14 +1,15 @@
 # Seed konten PyVenture
 
 Isi dari dokumen di folder `Modul Dasar/` (materi, latihan test case, kuis, kompetisi).
-Jalankan lewat Supabase SQL Editor **setelah** migrasi `000`–`016`, dengan urutan:
+Jalankan lewat Supabase SQL Editor **setelah** migrasi `000`–`017`, dengan urutan:
 
 | Urutan | File | Isi |
 |---|---|---|
 | 1 | `00_hapus_kurikulum_contoh.sql` | Hapus kurikulum contoh lama (stage `halo-python` dkk + 11 latihan contoh). **Sekali saja.** |
 | 2 | `stage1.sql` … `stage6.sql` | Modul 1–6: level, stage (`modul-1` … `modul-6`), tujuan pembelajaran, sub-materi (Markdown), tautan badge modul |
 | 3 | `learning1.sql` … `learning6.sql` | 6 tantangan per modul + test case (`modul-N-tantangan-1` … `-6`) |
-| 4 | `quiz1.sql` … `quiz6.sql` | 5 soal kuis per modul + pilihan A–D |
+| 4 | `quiz1.sql` … `quiz6.sql` | 5 soal kuis pilihan ganda per modul + pilihan A–D |
+| 4b | `quiz_variasi.sql` | Per modul 2 soal **checkbox** (pilih semua yang benar) + 2 soal **drag & drop** (susun urutan). Butuh migrasi `017`. Tiap percobaan kuis memuat 1 soal dari masing-masing jenis ini. |
 | 5 | `hints.sql` | 2–3 hint bertahap untuk tiap tantangan Modul 1–6 (butuh `learning1–6.sql`) |
 | 6 | `competition1.sql` | Kompetisi *Python Starter Challenge: Code Your Logic* + 5 soal (`psc-soal-1` … `-5`) + hadiah XP juara 1–3 (150/100/50) |
 | 7 (opsional, **jangan di produksi**) | `competition2_uji.sql` | **Data uji** fitur kompetisi (butuh migrasi `013`): 3 kompetisi `[UJI]` berjalan / dibekukan (private, kode `PRVBEKU7`) / selesai, 1 soal uji, 4 akun bot. Dijalankan ulang = waktu & submission diatur ulang. Cara menghapus ada di akhir file. |
