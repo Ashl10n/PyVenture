@@ -4,16 +4,22 @@ import { Landmark, RegionLand, Weather } from "./ExpeditionScenery.jsx";
 import "./ExpeditionTrail.css";
 
 /*
-  Jalur Ekspedisi: visualisasi bertema pendakian untuk halaman tantangan.
-  Base camp (kiri) -> satu pos per test case -> tujuan (kanan).
-  Latar, landmark tujuan, cuaca, dan narasi menyesuaikan soal (prop scene, lihat lib/scenes.js).
+  Jalur Ekspedisi Modul: visualisasi bertema pendakian untuk halaman tantangan.
+  Base camp (kiri) -> satu pos per TANTANGAN modul (E1, E2, M1, ...) -> puncak modul (kanan).
+  Setiap tantangan yang benar menaikkan pendaki tepat SATU pos; tantangan terakhir membawanya
+  ke puncak. Jawaban salah tidak menaikkan pos (pendaki tergelincir lalu kembali ke posnya).
+
+  props:
+    stops   [{ code, solved }]  tantangan modul berurutan (solved = sebelum aksi ini)
+    current indeks tantangan yang sedang dikerjakan
+    scene   latar/cuaca/narasi (lib/scenes.js, moduleSceneFor)
 
   mode (objek dengan id unik per aksi, supaya animasi diputar ulang):
-    { type: "idle" }                      diam di base camp (atau puncak jika sudah selesai)
+    { type: "idle" }                         diam di pos terakhir (atau puncak jika modul selesai)
     { type: "wait", action: "run"|"submit" } menunggu server
-    { type: "scout", ok, note }           hasil "Jalankan Kode": mengintai Pos 1
-    { type: "climb", result }             hasil submit: mendaki pos demi pos (animasi)
-    { type: "final", result }             keadaan akhir hasil submit, tanpa animasi
+    { type: "scout", ok, note }              hasil "Jalankan Kode": mengintai pos berikutnya
+    { type: "climb", result }                hasil submit: naik satu pos / tergelincir (animasi)
+    { type: "final", result }                keadaan akhir hasil submit, tanpa animasi
 */
 
 const W = 1000;
@@ -48,32 +54,54 @@ function trailPath(points) {
 
 const failMsgOf = (status, k, hz) =>
   status === "runtime_error"
-    ? `${hz.runtime} di Pos ${k}: kode error saat dijalankan.`
+    ? `${hz.runtime} sebelum Pos ${k}: kode error saat dijalankan.`
     : status === "timeout"
-      ? `${hz.timeout} di Pos ${k}: waktu habis (cek perulangan).`
-      : `${hz.wrong} di Pos ${k}: output belum sesuai.`;
+      ? `${hz.timeout} sebelum Pos ${k}: waktu habis (cek perulangan).`
+      : `${hz.wrong} sebelum Pos ${k}: output belum sesuai.`;
 
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+const posName = (p) => (p < 0 ? "base camp" : `Pos ${p + 1}`);
+
+/* Keadaan pos: ok (sudah ditaklukkan), target (tantangan ini), locked (belum terbuka), pending. */
+function campStates(n, done, k) {
+  return Array.from({ length: n }, (_, i) => (i < done ? "ok" : i === k ? "target" : i > k ? "locked" : "pending"));
+}
+
 /* Urutan "frame" animasi untuk satu aksi. Frame terakhir = keadaan akhir. */
-function buildFrames(mode, n, solved, summitText, scene) {
+function buildFrames(mode, stops, k, summitText, scene) {
   const { place, hazard } = scene;
-  const pending = Array(n).fill("pending");
+  const n = stops.length;
+  const done = stops.filter((s) => s.solved).length;
+  const code = stops[k]?.code ?? "tantangan ini";
+  const home = done >= n ? n : done - 1; // -1 = base camp, n = puncak
+  const camps = campStates(n, done, k);
+  const alreadyDone = Boolean(stops[k]?.solved);
+  const atHome = { pos: home, camps, pose: done >= n ? "cheer" : "idle", planted: done >= n };
 
   if (mode.type === "idle") {
+    if (done >= n)
+      return [{ ...atHome, tone: "good", msg: `${place} sudah kamu taklukkan! Semua ${n} tantangan modul ini selesai.` }];
+    if (alreadyDone)
+      return [{ ...atHome, tone: "good", msg: `${code} sudah selesai (Pos ${k + 1}). Kamu sekarang di ${posName(home)} dari ${n} pos.` }];
+    const next = k === n - 1 ? `Pos ${k + 1}, lalu ke ${place}` : `Pos ${k + 1}`;
     return [
-      solved
-        ? { pos: n, camps: Array(n).fill("ok"), pose: "cheer", planted: true, tone: "good", msg: `${place} sudah kamu taklukkan. Submit lagi tidak mengubah poin.` }
-        : { pos: -1, camps: pending, pose: "idle", tone: "info", msg: `Base camp. ${n} pos menuju ${place}. Jalankan kode untuk mengintai, submit untuk berangkat.` },
+      {
+        ...atHome,
+        tone: "info",
+        msg:
+          done === 0
+            ? `Base camp. Selesaikan ${code} untuk naik ke ${next}. ${n} pos menuju ${place}.`
+            : `Kamu di ${posName(home)}. Selesaikan ${code} untuk naik ke ${next}.`,
+      },
     ];
   }
 
   if (mode.type === "wait") {
     return [
       {
-        pos: -1,
-        camps: pending,
+        ...atHome,
         pose: "wait",
         jump: true,
         tone: "info",
@@ -83,19 +111,20 @@ function buildFrames(mode, n, solved, summitText, scene) {
   }
 
   if (mode.type === "scout") {
-    const camps = [...pending];
-    camps[0] = mode.ok ? "scout-ok" : "scout-fail";
+    const scouted = [...camps];
+    if (!alreadyDone && k < n) scouted[k] = mode.ok ? "scout-ok" : "scout-fail";
     return [
-      { pos: -1, camps: pending, pose: "idle", jump: true, msg: "Berangkat mengintai…", tone: "info", delay: 0 },
-      { pos: 0, camps: pending, pose: "walk", msg: "Mengintai Pos 1 dengan input contoh…", tone: "info", delay: 60 },
+      { ...atHome, jump: true, tone: "info", msg: "Mengintai jalur ke pos berikutnya…", delay: 0 },
       {
-        pos: 0,
-        camps,
-        pose: mode.ok ? "idle" : "slip",
+        ...atHome,
+        camps: scouted,
+        pose: mode.ok ? atHome.pose : "slip",
         shake: !mode.ok,
         tone: mode.ok ? "good" : "bad",
         msg: mode.ok
-          ? `Jalur contoh aman! Submit untuk menempuh semua pos menuju ${place} (termasuk yang tersembunyi).`
+          ? alreadyDone
+            ? `Jalur contoh aman. ${code} sudah selesai, jadi posmu tidak berubah.`
+            : `Jalur contoh aman! Submit untuk naik ke Pos ${k + 1} (semua test, termasuk yang tersembunyi, harus lolos).`
           : mode.note || "Jalur contoh belum aman. Cek terminal di bawah.",
         delay: WALK_MS,
       },
@@ -104,51 +133,60 @@ function buildFrames(mode, n, solved, summitText, scene) {
 
   // climb / final
   const result = mode.result;
-  const tests = result.results ?? [];
-  const frames = [{ pos: -1, camps: [...pending], pose: "idle", jump: true, tone: "info", msg: "Berangkat dari base camp…", delay: 0 }];
+  const frames = [{ ...atHome, pose: "idle", planted: false, jump: true, tone: "info", msg: `Berangkat dari ${posName(home)}…`, delay: 0 }];
 
   if (result.status === "rule_violation") {
-    frames.push({ pos: -1, camps: [...pending], pose: "blocked", shake: true, tone: "bad", msg: `Izin menuju ${place} ditolak: kodemu melanggar aturan penulisan.`, delay: MARK_MS });
+    frames.push({ ...atHome, pose: "blocked", shake: true, tone: "bad", msg: `Izin naik ke Pos ${k + 1} ditolak: kodemu melanggar aturan penulisan.`, delay: MARK_MS });
     return frames;
   }
 
-  const camps = [...pending];
-  for (let i = 0; i < n; i++) {
-    const st = tests[i]?.status ?? "skipped";
-    if (st === "skipped") break;
-    frames.push({ pos: i, camps: [...camps], pose: "walk", tone: "info", msg: `Menuju Pos ${i + 1}…`, delay: i === 0 ? 80 : MARK_MS });
-    if (st === "passed") {
-      camps[i] = "ok";
-      frames.push({ pos: i, camps: [...camps], pose: "idle", tone: "good", msg: `Pos ${i + 1} aman, api unggun menyala!`, delay: WALK_MS });
-    } else {
-      camps[i] = "fail";
-      const failMsg = failMsgOf(st, i + 1, hazard);
-      frames.push({ pos: i, camps: [...camps], pose: "slip", shake: true, tone: "bad", msg: failMsg, delay: WALK_MS });
-
-      // Pos sisanya tetap dinilai server (kecuali setelah timeout): tampilkan hasil aslinya.
-      for (let j = i + 1; j < n; j++) {
-        const sj = tests[j]?.status ?? "skipped";
-        camps[j] = sj === "passed" ? "ok" : sj === "skipped" ? "skip" : "fail";
-      }
-      const safe = camps.filter((c) => c === "ok").length;
-      if (i + 1 < n) {
-        frames.push({
-          pos: i,
-          camps: [...camps],
-          pose: "slip",
-          tone: "bad",
-          msg: `${failMsg} Hasil semua pos: ${safe} dari ${n} aman.`,
-          delay: MARK_MS + 200,
-        });
-      }
+  if (result.status === "accepted") {
+    if (!result.newly_solved) {
+      frames.push({
+        ...atHome,
+        tone: "good",
+        msg: `Kodemu benar lagi! ${code} sudah ditaklukkan sebelumnya, jadi posmu tetap di ${posName(home)}.`,
+        delay: MARK_MS,
+      });
       return frames;
     }
+    const xp = result.progress?.points_awarded;
+    const after = [...camps];
+    after[k] = "ok";
+    frames.push({ pos: k, camps, pose: "walk", tone: "info", msg: `Mendaki ke Pos ${k + 1}…`, delay: 80 });
+    frames.push({
+      pos: k,
+      camps: after,
+      pose: "cheer",
+      tone: "good",
+      msg: `Pos ${k + 1} (${code}) tercapai, api unggun menyala!${xp ? ` +${xp} XP` : ""}`,
+      delay: WALK_MS,
+    });
+    if (after.every((c) => c === "ok")) {
+      frames.push({ pos: n, camps: after, pose: "walk", tone: "info", msg: `Semua pos aman! Menuju ${place}…`, delay: MARK_MS + 200 });
+      frames.push({ pos: n, camps: after, pose: "cheer", planted: true, celebrate: true, tone: "good", msg: summitText, delay: WALK_MS });
+    }
+    return frames;
   }
 
-  if (result.status === "accepted") {
-    frames.push({ pos: n, camps: [...camps], pose: "walk", tone: "info", msg: `Menuju ${place}…`, delay: MARK_MS });
-    frames.push({ pos: n, camps: [...camps], pose: "cheer", planted: true, celebrate: true, tone: "good", msg: summitText, delay: WALK_MS });
-  }
+  // Gagal: mencoba naik, tergelincir, lalu kembali ke pos semula (tidak naik).
+  const tests = result.results ?? [];
+  const passed = tests.filter((t) => t.status === "passed").length;
+  const firstFail = tests.find((t) => t.status !== "passed" && t.status !== "skipped")?.status ?? result.status;
+  const failMsg = failMsgOf(firstFail, k + 1, hazard);
+  const failed = [...camps];
+  failed[k] = "fail";
+  const summary = tests.length ? ` ${passed} dari ${tests.length} test lolos.` : "";
+  frames.push({ pos: k, camps, pose: "walk", tone: "info", msg: `Mencoba naik ke Pos ${k + 1}…`, delay: 80 });
+  frames.push({ pos: k, camps: failed, pose: "slip", shake: true, tone: "bad", msg: failMsg + summary, delay: WALK_MS });
+  frames.push({
+    ...atHome,
+    camps: failed,
+    pose: "slip",
+    tone: "bad",
+    msg: `${failMsg}${summary} Kamu kembali ke ${posName(home)}; perbaiki kodemu lalu coba lagi.`,
+    delay: MARK_MS + 300,
+  });
   return frames;
 }
 
@@ -222,10 +260,13 @@ const SPARKS = Array.from({ length: 14 }, (_, i) => {
 });
 
 /* ---------- Komponen ---------- */
-export default function ExpeditionTrail({ total, hidden = [], mode, solved = false, summitText, onDone, compact = false, scene = DEFAULT_SCENE }) {
+export default function ExpeditionTrail({ stops, current = 0, mode, summitText, onDone, compact = false, scene = DEFAULT_SCENE }) {
+  stops = stops?.length ? stops : [{ code: "", solved: false }];
+  const n = stops.length;
+  const k = Math.min(Math.max(0, current), n - 1);
   summitText ??= `Tiba di ${scene.place}!`;
-  const n = Math.max(1, total || 1, mode.result?.results?.length ?? 0);
-  const [frame, setFrame] = useState(() => buildFrames(mode, n, solved, summitText, scene).at(-1));
+  const build = () => buildFrames(mode, stops, k, summitText, scene);
+  const [frame, setFrame] = useState(() => build().at(-1));
   const [animating, setAnimating] = useState(false);
   const timers = useRef([]);
   const doneRef = useRef(onDone);
@@ -246,7 +287,7 @@ export default function ExpeditionTrail({ total, hidden = [], mode, solved = fal
   };
 
   useEffect(() => {
-    const frames = buildFrames(mode, n, solved, summitText, scene);
+    const frames = build();
     clear();
     const animated = mode.type === "scout" || mode.type === "climb";
     if (!animated || reducedMotion()) {
@@ -275,7 +316,7 @@ export default function ExpeditionTrail({ total, hidden = [], mode, solved = fal
       );
     });
     return clear;
-    // mode.id menandai aksi baru; n/solved/summitText ikut aksi itu
+    // mode.id menandai aksi baru; stops/summitText ikut aksi itu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode.id, mode.type]);
 
@@ -288,17 +329,17 @@ export default function ExpeditionTrail({ total, hidden = [], mode, solved = fal
   const at = frame.pos < 0 ? BASE : frame.pos >= n ? atSummit : camps[frame.pos];
   const atGoal = hasLandmark && frame.pos >= n;
   const lit = frame.camps.filter((c) => c === "ok").length;
-  const skip = () => finish(buildFrames(mode, n, solved, summitText, scene));
+  const skip = () => finish(build());
 
   return (
     <section
       className={`xp-trail rg-${scene.region} wx-${scene.weather}` + (compact ? " is-compact" : "") + (frame.shake ? " is-shake" : "")}
-      aria-label={`Jalur ekspedisi menuju ${scene.place}`}
+      aria-label={`Jalur ekspedisi modul menuju ${scene.place}`}
     >
       <div className="xp-head">
         <span className="xp-label">{scene.regionName}</span>
         <span className="xp-count">
-          {lit} / {n} pos{frame.planted ? " • tiba" : ""}
+          {lit} / {n} pos{frame.planted ? " • puncak" : ""}
         </span>
         <span className="xp-dest" title={scene.place}>
           → {scene.place}
@@ -318,15 +359,15 @@ export default function ExpeditionTrail({ total, hidden = [], mode, solved = fal
 
         {camps.map((p, i) => {
           const st = frame.camps[i];
-          const isHidden = mode.result?.results?.[i]?.hidden ?? hidden[i];
           return (
-            <span key={i} className={`xp-camp is-${st}`} style={pct(p)}>
+            <span key={i} className={`xp-camp is-${st}`} style={pct(p)} title={stops[i].code ? `Pos ${i + 1}: ${stops[i].code}` : undefined}>
               <span className="xp-camp-dot">
                 <CampIcon state={st} />
               </span>
               <span className="xp-camp-label">
-                {isHidden && <LockMini />}
+                {st === "locked" && <LockMini />}
                 Pos {i + 1}
+                {stops[i].code && <small> · {stops[i].code}</small>}
               </span>
             </span>
           );
@@ -338,8 +379,8 @@ export default function ExpeditionTrail({ total, hidden = [], mode, solved = fal
 
         {frame.celebrate && (
           <span className="xp-sparks" style={pct(SUMMIT)} aria-hidden="true">
-            {SPARKS.map((s, i) => (
-              <i key={i} style={{ "--dx": s.dx + "px", "--dy": s.dy + "px", animationDelay: s.d + "ms" }} />
+            {SPARKS.map((sp, i) => (
+              <i key={i} style={{ "--dx": sp.dx + "px", "--dy": sp.dy + "px", animationDelay: sp.d + "ms" }} />
             ))}
             <b className="xp-xp">{summitText.match(/\+\d+ XP/)?.[0] ?? "★"}</b>
           </span>

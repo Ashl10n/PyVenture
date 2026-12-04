@@ -187,8 +187,36 @@
   color: var(--xp-bad);
 }
 
-.xp-camp.is-skip {
+.xp-camp.is-skip,
+.xp-camp.is-locked {
   opacity: 0.4;
+}
+
+/* Pos tantangan yang sedang dikerjakan: tujuan berikutnya */
+.xp-camp.is-target .xp-camp-dot {
+  border: 1.5px dashed var(--xp-peach);
+  color: var(--xp-peach);
+  animation: xp-target 1.8s ease-in-out infinite;
+}
+
+.xp-camp.is-target .xp-camp-label {
+  color: var(--xp-peach);
+  font-weight: 700;
+}
+
+.xp-camp-label small {
+  font-size: inherit;
+  opacity: 0.85;
+}
+
+@keyframes xp-target {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 179, 150, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 179, 150, 0);
+  }
 }
 
 .xp-camp.is-scout-ok .xp-camp-dot,

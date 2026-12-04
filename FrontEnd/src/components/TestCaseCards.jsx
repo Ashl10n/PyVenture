@@ -79,7 +79,7 @@ export default function TestCaseCards({ results }) {
           <li key={r.index} className={"tc-card is-" + st.cls}>
             <div className="tc-head">
               <span className="tc-pos">
-                Pos {r.index}
+                Test {r.index}
                 {r.hidden && <small> • tersembunyi</small>}
               </span>
               <span className="tc-chip">{st.label}</span>
@@ -87,7 +87,7 @@ export default function TestCaseCards({ results }) {
 
             {r.hidden ? (
               <p className="tc-note">
-                Detail pos tersembunyi dirahasiakan supaya jawaban tidak bisa dihafal.
+                Detail test tersembunyi dirahasiakan supaya jawaban tidak bisa dihafal.
                 {r.status !== "passed" && r.status !== "skipped" && " Coba pikirkan input lain yang belum kamu uji."}
               </p>
             ) : (

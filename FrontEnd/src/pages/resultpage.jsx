@@ -1,7 +1,7 @@
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import ExpeditionTrail from "../components/ExpeditionTrail.jsx";
 import TestCaseCards from "../components/TestCaseCards.jsx";
-import { sceneFor } from "../lib/scenes.js";
+import { moduleSceneFor, sceneFor } from "../lib/scenes.js";
 import { useTitle } from "../lib/useTitle.js";
 import "./resultpage.css";
 
@@ -43,7 +43,10 @@ export default function ResultPage() {
   if (!state?.result) return <Navigate to={questPath} replace />;
 
   const { result, title, xp, stageSlug, difficulty, penaltyPercent = 30 } = state;
-  const scene = sceneFor({ title, stageSlug, slug, difficulty });
+  // Jalur modul: pos = tantangan modul (snapshot sebelum submit ini), puncak = modul selesai.
+  const scene = state.stageTitle
+    ? moduleSceneFor({ stageTitle: state.stageTitle, stageSlug, difficulty })
+    : sceneFor({ title, stageSlug, slug, difficulty });
   const isSuccess = result.status === "accepted";
   const progress = result.progress;
   const modulPath = stageSlug ? "/modul/" + stageSlug : "/modul";
@@ -55,14 +58,11 @@ export default function ResultPage() {
         <div className="result-trail">
           <ExpeditionTrail
             compact
-            total={state.testTotal ?? result.total}
+            stops={state.stops}
+            current={state.stopIndex}
             mode={{ id: 1, type: "final", result }}
             scene={scene}
-            summitText={
-              result.newly_solved
-                ? `Kamu tiba di ${scene.place}! +${progress?.points_awarded ?? 0} XP`
-                : `Kamu tiba lagi di ${scene.place}! Poin tantangan ini sudah kamu ambil sebelumnya.`
-            }
+            summitText={`${scene.place} tercapai! Semua tantangan${state.bab ? ` Modul ${state.bab}` : ""} selesai. +${progress?.points_awarded ?? 0} XP`}
           />
         </div>
 

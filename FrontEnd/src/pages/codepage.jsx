@@ -5,7 +5,7 @@ import PageState from "../components/PageState.jsx";
 import ExpeditionTrail from "../components/ExpeditionTrail.jsx";
 import { getExercise, getExerciseContext, nextHint, runCode, submitCode, userKey } from "../lib/api.js";
 import { DIFFICULTY } from "../lib/learning.js";
-import { sceneFor } from "../lib/scenes.js";
+import { moduleSceneFor } from "../lib/scenes.js";
 import { errorLineOf, parsePyError } from "../lib/pyerrors.js";
 import { CodeArea, ErrorExplain } from "../components/CodeErrors.jsx";
 import { useApi } from "../lib/useApi.js";
@@ -45,8 +45,8 @@ const formatTime = (s) =>
 
 /* Hasil "Jalankan Kode" -> mode intai untuk jalur ekspedisi (bahaya sesuai wilayah soal) */
 function scoutOf(r, { hazard }) {
-  if (r.timed_out) return { type: "scout", ok: false, note: `${hazard.timeout} di Pos 1: waktu habis. Cek perulangan tak berujung.` };
-  if (r.exit_code !== 0) return { type: "scout", ok: false, note: `${hazard.runtime} di Pos 1: kode error. Lihat pesan di terminal.` };
+  if (r.timed_out) return { type: "scout", ok: false, note: `${hazard.timeout}: waktu habis di jalur contoh. Cek perulangan tak berujung.` };
+  if (r.exit_code !== 0) return { type: "scout", ok: false, note: `${hazard.runtime}: kode error di jalur contoh. Lihat pesan di terminal.` };
   if (r.expected != null) {
     const same = r.call ? r.return_value === r.expected : r.stdout.trimEnd() === r.expected.trimEnd();
     if (!same) return { type: "scout", ok: false, note: "Jalur contoh belum sesuai: hasil berbeda dari contoh. Bandingkan di terminal." };
@@ -54,10 +54,9 @@ function scoutOf(r, { hazard }) {
   return { type: "scout", ok: true };
 }
 
-const summitTextOf = (result, { place }) =>
-  result.newly_solved
-    ? `Kamu tiba di ${place}! +${result.progress?.points_awarded ?? 0} XP`
-    : `Kamu tiba lagi di ${place}! Poin tantangan ini sudah kamu ambil sebelumnya.`;
+// Teks saat tiba di puncak modul (tantangan terakhir modul baru saja selesai).
+const summitTextOf = (result, { place }, bab) =>
+  `${place} tercapai! Semua tantangan${bab ? ` Modul ${bab}` : ""} selesai. +${result.progress?.points_awarded ?? 0} XP`;
 
 /* ---------- Ikon ---------- */
 const PATHS = {
@@ -150,11 +149,15 @@ function QuestEditor({ ex, ctx }) {
   const gutterRef = useRef(null);
   const escapeTab = useRef(false);
 
-  // Jalur ekspedisi: satu pos per test case (contoh dulu, lalu yang tersembunyi)
   const testTotal = ex.test_total || ex.samples.length || 1;
-  const hiddenCamps = Array.from({ length: testTotal }, (_, i) => i >= ex.samples.length);
-  // Latar, landmark, cuaca & narasi jalur mengikuti soal ini
-  const scene = sceneFor({ title: ex.title, stageSlug: ctx.stage_slug, slug: ex.slug, difficulty: ex.difficulty });
+  // Jalur ekspedisi modul: satu pos per tantangan modul (E1, E2, M1, ...), puncak = modul selesai.
+  // Tantangan yang benar menaikkan tepat satu pos.
+  const stops = ctx.challenges?.length
+    ? ctx.challenges.map((c) => ({ slug: c.slug, code: c.code, solved: c.solved }))
+    : [{ slug: ex.slug, code: ctx.code, solved: ex.progress.solved }];
+  const stopIndex = Math.max(0, stops.findIndex((c) => c.slug === ex.slug));
+  // Latar & cuaca mengikuti modul dan tingkat kesulitan soal ini
+  const scene = moduleSceneFor({ stageTitle: ctx.stage_title, stageSlug: ctx.stage_slug, difficulty: ex.difficulty });
   const [trail, setTrail] = useState({ id: 0, type: "idle" });
   const trailId = useRef(0);
   const pendingResult = useRef(null);
@@ -269,6 +272,10 @@ function QuestEditor({ ex, ctx }) {
         difficulty: ex.difficulty,
         testTotal,
         samplesCount: ex.samples.length,
+        stops,
+        stopIndex,
+        stageTitle: ctx.stage_title,
+        bab: ctx.bab,
       },
     });
   };
@@ -373,11 +380,10 @@ function QuestEditor({ ex, ctx }) {
         </div>
 
         <ExpeditionTrail
-          total={testTotal}
-          hidden={hiddenCamps}
+          stops={stops}
+          current={stopIndex}
           mode={trail}
-          solved={ex.progress.solved}
-          summitText={trail.result ? summitTextOf(trail.result, scene) : undefined}
+          summitText={trail.result ? summitTextOf(trail.result, scene, ctx.bab) : undefined}
           scene={scene}
           onDone={onClimbDone}
         />

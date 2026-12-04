@@ -131,3 +131,12 @@ export function sceneFor({ title, stageSlug, slug, difficulty } = {}) {
 }
 
 export const DEFAULT_SCENE = sceneFor();
+
+/**
+ * Adegan jalur MODUL: pos = tantangan modul, tujuan = puncak modul (bendera).
+ * moduleSceneFor({ stageTitle, stageSlug, difficulty }) -> scene (lihat sceneFor), place = "Puncak <modul>".
+ */
+export function moduleSceneFor({ stageTitle, stageSlug, difficulty } = {}) {
+  const base = sceneFor({ title: stageTitle, stageSlug, difficulty });
+  return { ...base, landmark: "flag", place: `Puncak ${placeOf(stageTitle)}` };
+}
