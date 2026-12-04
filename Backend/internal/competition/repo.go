@@ -28,7 +28,7 @@ const selectCompetition = `
 	       EXISTS (SELECT 1 FROM competition_participants x WHERE x.competition_id = c.id AND x.profile_id = $1),
 	       c.created_by IS NOT NULL AND c.created_by = $1,
 	       CASE WHEN c.created_by = $1 THEN COALESCE(c.invite_code, '') ELSE '' END,
-	       c.freeze_minutes
+	       c.freeze_minutes, c.cancelled_at IS NOT NULL
 	FROM competitions c
 	WHERE (c.access = 'public' OR c.created_by = $1
 	       OR EXISTS (SELECT 1 FROM competition_participants x WHERE x.competition_id = c.id AND x.profile_id = $1))`
@@ -36,10 +36,11 @@ const selectCompetition = `
 func scanCompetition(row interface{ Scan(...any) error }) (Competition, error) {
 	var c Competition
 	var now = c.StartsAt
+	var cancelled bool
 	err := row.Scan(&c.ID, &c.Slug, &c.Title, &c.Subtitle, &c.Description, &c.CreatedAs, &c.Access,
 		&c.PythonVersion, pq.Array(&c.Rules), pq.Array(&c.ScoringRules), &c.PrizePool, &c.RewardNote,
 		&c.StartsAt, &c.EndsAt, &now, &c.ProblemCount, &c.MaxScore, &c.ParticipantCount, &c.Joined, &c.IsOwner,
-		&c.InviteCode, &c.FreezeMinutes)
+		&c.InviteCode, &c.FreezeMinutes, &cancelled)
 	if c.Rules == nil {
 		c.Rules = []string{}
 	}
@@ -48,6 +49,9 @@ func scanCompetition(row interface{ Scan(...any) error }) (Competition, error) {
 	}
 	c.Prizes = []Prize{}
 	c.State = stateAt(now, c.StartsAt, c.EndsAt)
+	if cancelled {
+		c.State = StateCancelled
+	}
 	c.FreezeAt = freezeAt(c.EndsAt, c.FreezeMinutes)
 	c.now = now
 	return c, err
@@ -208,4 +212,3 @@ func (r *Repo) SaveSubmission(ctx context.Context, userID string, c *Competition
 		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
 		problemID, userID, code, res.Status, res.Passed, res.Total).Scan(&res.SubmissionID)
 }
-

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Countdown from "../components/Countdown.jsx";
 import Navbar from "../components/Navbar.jsx";
 import LiveStandings from "../components/LiveStandings.jsx";
@@ -18,7 +18,7 @@ const BookIcon = () => (
   </svg>
 );
 
-const STATE_LABEL = { upcoming: "Segera Dimulai", running: "Sedang Berlangsung", finished: "Selesai" };
+const STATE_LABEL = { upcoming: "Segera Dimulai", running: "Sedang Berlangsung", finished: "Selesai", cancelled: "Dibatalkan" };
 
 export default function CompetitionPage() {
   const navigate = useNavigate();
@@ -27,6 +27,7 @@ export default function CompetitionPage() {
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(null); // slug / "code" yang sedang diproses
   const [joinError, setJoinError] = useState("");
+  const flash = useLocation().state?.flash; // mis. setelah kompetisi dihapus
 
   const join = async (key, action) => {
     setJoining(key);
@@ -90,6 +91,12 @@ export default function CompetitionPage() {
           </div>
         </section>
 
+        {flash && (
+          <p className="comp-flash" role="status">
+            {flash}
+          </p>
+        )}
+
         {joinError && (
           <p className="comp-join-error" role="alert">
             {joinError}
@@ -104,11 +111,12 @@ export default function CompetitionPage() {
         ) : (
           list.map((c) => {
             const target = c.state === "upcoming" ? c.starts_at : c.state === "running" ? c.ends_at : null;
+            const closed = c.state === "finished" || c.state === "cancelled";
             return (
               <article className="comp-card" key={c.slug} aria-label={c.title}>
                 <div className="comp-card-main">
                   <div className="comp-tags">
-                    <span className={"comp-live" + (c.state === "finished" ? " is-ended" : "")}>
+                    <span className={"comp-live" + (closed ? " is-ended" : "")}>
                       <i /> {STATE_LABEL[c.state]}
                     </span>
                     {c.access === "private" && <span className="comp-private">Private</span>}
@@ -120,8 +128,8 @@ export default function CompetitionPage() {
                   <div className="comp-stats">
                     <div>
                       <span className="comp-stat-label">{c.state === "upcoming" ? "Dimulai Dalam" : c.state === "running" ? "Sisa Waktu" : "Status"}</span>
-                      {c.state === "finished" ? (
-                        <strong className="comp-timer">Selesai</strong>
+                      {closed ? (
+                        <strong className="comp-timer">{STATE_LABEL[c.state]}</strong>
                       ) : (
                         // Saat hitung mundur habis (mulai / berakhir), muat ulang supaya status kartu ikut berubah.
                         <Countdown target={target} onEnd={reload} className="comp-timer" after={<> <small>JAM</small></>} />
@@ -140,9 +148,9 @@ export default function CompetitionPage() {
                   </div>
 
                   <div className="comp-actions">
-                    {c.joined || c.state === "finished" ? (
+                    {c.joined || closed ? (
                       <Link to={"/kompetisi/" + c.slug} className="comp-btn-amber">
-                        {c.state === "finished" ? "Lihat Hasil Akhir" : "Masuk Arena"}
+                        {c.state === "finished" ? "Lihat Hasil Akhir" : c.state === "cancelled" ? "Lihat Detail" : "Masuk Arena"}
                       </Link>
                     ) : (
                       <button

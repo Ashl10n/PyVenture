@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import CopyButton from "../components/CopyButton.jsx";
 import Countdown from "../components/Countdown.jsx";
@@ -7,7 +7,7 @@ import LiveStandings from "../components/LiveStandings.jsx";
 import PageState from "../components/PageState.jsx";
 import { CodeArea, ErrorExplain } from "../components/CodeErrors.jsx";
 import { errorLineOf, parsePyError } from "../lib/pyerrors.js";
-import { getCompetition, joinCompetition, runProblem, submitProblem, userKey } from "../lib/api.js";
+import { deleteCompetition, getCompetition, isAdmin, joinCompetition, runProblem, submitProblem, userKey } from "../lib/api.js";
 import { formatRupiah } from "../lib/format.js";
 import { useApi } from "../lib/useApi.js";
 import "./competitionworkspace.css";
@@ -346,12 +346,82 @@ function Solver({ comp, problem, ended, onSubmitted }) {
   );
 }
 
+/* ---------- Kelola kompetisi (pembuat saja) ----------
+   Belum mulai / berjalan: bisa diedit. Hapus: permanen bila belum ada submission,
+   selain itu dibatalkan (riwayat tetap ada). Selesai/batal: dikunci. */
+function OwnerActions({ comp, reload }) {
+  const navigate = useNavigate();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const editable = comp.state === "upcoming" || comp.state === "running";
+  if (!editable) return null;
+
+  // Belum mulai = pasti belum ada submission -> hapus permanen. Berjalan -> server memutuskan.
+  const upcoming = comp.state === "upcoming";
+
+  const remove = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await deleteCompetition(comp.slug);
+      if (res.deleted) {
+        navigate("/kompetisi", { replace: true, state: { flash: `Kompetisi “${comp.title}” dihapus.` } });
+      } else {
+        setConfirm(false);
+        reload();
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="cw-owner" aria-label="Kelola kompetisi">
+      <span className="cw-label">Kelola</span>
+      {confirm ? (
+        <>
+          <span className="cw-owner-q">
+            {upcoming
+              ? "Hapus kompetisi ini secara permanen?"
+              : "Hapus kompetisi ini? Kalau sudah ada submission, kompetisi dibatalkan (riwayat tetap ada, hadiah tidak dibagikan)."}
+          </span>
+          <button type="button" className="cw-owner-btn is-danger" onClick={remove} disabled={busy}>
+            {busy ? "Memproses..." : "Ya, hapus"}
+          </button>
+          <button type="button" className="cw-owner-btn" onClick={() => setConfirm(false)} disabled={busy}>
+            Batal
+          </button>
+        </>
+      ) : (
+        <>
+          <Link to={`/kompetisi/${comp.slug}/edit`} className="cw-owner-btn">
+            Edit
+          </Link>
+          <button type="button" className="cw-owner-btn is-danger-ghost" onClick={() => setConfirm(true)}>
+            Hapus
+          </button>
+        </>
+      )}
+      {error && (
+        <p className="cw-owner-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /* ---------- Ruang pengerjaan ---------- */
 function Workspace({ comp, reload }) {
   const target = comp.state === "upcoming" ? comp.starts_at : comp.state === "running" ? comp.ends_at : null;
   // Waktu habis di sisi browser (sebelum data terbaru dari server datang).
   const [timeUp, setTimeUp] = useState(false);
-  const ended = comp.state === "finished" || timeUp;
+  const cancelled = comp.state === "cancelled";
+  const ended = comp.state === "finished" || cancelled || timeUp;
+  const flash = useLocation().state?.flash;
   // Saat hitung mundur habis: kompetisi mulai (soal muncul) atau selesai -> muat ulang.
   const onCountdownEnd = useCallback(() => {
     if (comp.state === "running") setTimeUp(true);
@@ -391,8 +461,18 @@ function Workspace({ comp, reload }) {
       <header className="cw-head">
         <div>
           <span className={"cw-live" + (ended ? " is-ended" : "")}>
-            <i /> {ended ? "Selesai" : comp.state === "upcoming" ? "Segera Dimulai" : "Sedang Berlangsung"}
+            <i /> {cancelled ? "Dibatalkan" : ended ? "Selesai" : comp.state === "upcoming" ? "Segera Dimulai" : "Sedang Berlangsung"}
           </span>
+          {flash && (
+            <p className="cw-flash" role="status">
+              {flash}
+            </p>
+          )}
+          {cancelled && (
+            <p className="cw-notice" role="note">
+              Kompetisi ini dibatalkan pembuatnya: submission tidak diterima lagi dan hadiah XP tidak dibagikan.
+            </p>
+          )}
           <h1 className="cw-title">{comp.title}</h1>
           <p className="cw-desc">{comp.subtitle}</p>
           <p className="cw-meta">
@@ -416,6 +496,7 @@ function Workspace({ comp, reload }) {
               <CopyButton text={inviteLink} label="Salin link" className="cw-copy" />
             </div>
           )}
+          {comp.is_owner && isAdmin() && <OwnerActions comp={comp} reload={reload} />}
         </div>
 
         <div className="cw-head-stats">

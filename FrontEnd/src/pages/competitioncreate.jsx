@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import CopyButton from "../components/CopyButton.jsx";
 import PageState from "../components/PageState.jsx";
-import { createCompetition, getProblemBank } from "../lib/api.js";
+import { createCompetition, getProblemBank, updateCompetition } from "../lib/api.js";
 import { slugify } from "../lib/format.js";
 import { useApi } from "../lib/useApi.js";
 import { useTitle } from "../lib/useTitle.js";
@@ -13,6 +13,8 @@ import "./competitioncreate.css";
 /* Batas sama dengan validasi server (internal/competition/create.go). */
 const LIMIT = { problems: 10, prizes: 10, rules: 20, testsPerCustom: 10, minPoints: 100, maxPoints: 5000, maxXP: 10000 };
 const STEPS = ["Detail", "Jadwal", "Soal", "Hadiah"];
+// Saat kompetisi berjalan hanya detail & perpanjangan waktu yang boleh diubah (server juga mengunci).
+const LIVE_STEPS = ["Detail", "Jadwal"];
 const DURATIONS = [
   { label: "1 jam", min: 60 },
   { label: "3 jam", min: 180 },
@@ -30,13 +32,16 @@ const humanDuration = (min) => {
   return [d && `${d} hari`, h && `${h} jam`, m && `${m} menit`].filter(Boolean).join(" ") || "0 menit";
 };
 
-// datetime-local -> nilai awal: 1 jam dari sekarang, dibulatkan ke menit
-const defaultStartLocal = () => {
-  const d = new Date(Date.now() + 60 * 60 * 1000);
+// Date -> nilai input datetime-local (jam lokal, dibulatkan ke menit)
+const toLocalInput = (d) => {
+  d = new Date(d);
   d.setSeconds(0, 0);
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+
+// nilai awal: 1 jam dari sekarang
+const defaultStartLocal = () => toLocalInput(Date.now() + 60 * 60 * 1000);
 
 // lebih dari 1 menit di masa lalu (dipanggil saat tombol diklik)
 const isPast = (ms) => ms < Date.now() - 60 * 1000;
@@ -51,35 +56,57 @@ const nextKey = () => ++keySeq;
 
 export default function CompetitionCreatePage() {
   useTitle("Buat Kompetisi");
+  return <CompetitionForm />;
+}
+
+/* Form buat kompetisi, juga dipakai untuk edit (initial = data GET /api/competitions/:slug/edit). */
+export function CompetitionForm({ initial }) {
+  const editing = Boolean(initial);
+  const live = initial?.state === "running";
+  const steps = live ? LIVE_STEPS : STEPS;
+  const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
 
   // 1. Detail
-  const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
-  const [subtitle, setSubtitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [rules, setRules] = useState(["Gunakan Python 3.", "Kerjakan setiap soal sesuai instruksi."]);
-  const [access, setAccess] = useState("public");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [slug, setSlug] = useState(initial?.slug ?? "");
+  const [subtitle, setSubtitle] = useState(initial?.subtitle ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [rules, setRules] = useState(initial?.rules ?? ["Gunakan Python 3.", "Kerjakan setiap soal sesuai instruksi."]);
+  const [access, setAccess] = useState(initial?.access ?? "public");
 
   // 2. Jadwal
-  const [startNow, setStartNow] = useState(true);
-  const [startLocal, setStartLocal] = useState(defaultStartLocal);
-  const [duration, setDuration] = useState(180);
+  const [startNow, setStartNow] = useState(!editing);
+  const [startLocal, setStartLocal] = useState(() => (initial ? toLocalInput(initial.starts_at) : defaultStartLocal()));
+  const [duration, setDuration] = useState(initial?.duration_minutes ?? 180);
+  const minDuration = live ? initial.duration_minutes : 15; // berjalan: hanya boleh diperpanjang
 
-  // 3. Soal
-  const [problems, setProblems] = useState([]);
+  // 3. Soal (saat edit, semua soal tampil sebagai soal bank; soal buatanmu sudah tersimpan di bank)
+  const [problems, setProblems] = useState(() =>
+    (initial?.problems ?? []).map((p) => ({
+      key: nextKey(),
+      kind: "bank",
+      slug: p.exercise_slug,
+      title: p.title,
+      source: p.source,
+      mode: p.mode,
+      points: p.points,
+    })),
+  );
 
   // 4. Hadiah (XP wajib terus berkurang)
-  const [prizes, setPrizes] = useState([
-    { xp: 500, note: "" },
-    { xp: 300, note: "" },
-    { xp: 150, note: "" },
-  ]);
+  const [prizes, setPrizes] = useState(
+    initial?.prizes ?? [
+      { xp: 500, note: "" },
+      { xp: 300, note: "" },
+      { xp: 150, note: "" },
+    ],
+  );
 
-  const finalSlug = slug || slugify(title);
+  const finalSlug = editing ? initial.slug : slug || slugify(title);
 
   /* ---------- Validasi per langkah (sama dengan server) ---------- */
   const stepError = (s) => {
@@ -90,7 +117,9 @@ export default function CompetitionCreatePage() {
     if (s === 1) {
       if (!Number.isInteger(duration) || duration < 15) return "Durasi minimal 15 menit.";
       if (duration > 30 * 1440) return "Durasi maksimal 30 hari.";
-      if (!startNow) {
+      if (live && duration < minDuration)
+        return `Kompetisi sedang berjalan: durasi hanya boleh diperpanjang (minimal ${humanDuration(minDuration)}).`;
+      if (!startNow && !live) {
         const t = Date.parse(startLocal);
         if (Number.isNaN(t)) return "Isi waktu pembukaan.";
         if (isPast(t)) return "Waktu pembukaan tidak boleh di masa lalu.";
@@ -126,7 +155,7 @@ export default function CompetitionCreatePage() {
   };
 
   const submit = async () => {
-    for (let i = 0; i < STEPS.length; i++) {
+    for (let i = 0; i < steps.length; i++) {
       const e = stepError(i);
       if (e) {
         setStep(i);
@@ -136,22 +165,27 @@ export default function CompetitionCreatePage() {
     }
     setBusy(true);
     setError("");
+    const data = {
+      title: title.trim(),
+      subtitle: subtitle.trim(),
+      slug: finalSlug,
+      description: description.trim(),
+      rules: rules.map((r) => r.trim()).filter(Boolean),
+      access,
+      starts_at: startNow || live ? "" : new Date(startLocal).toISOString(),
+      duration_minutes: duration,
+      problems: problems.map((p) =>
+        p.kind === "bank" ? { exercise_slug: p.slug, points: p.points } : { custom: p.custom, points: p.points },
+      ),
+      prizes: prizes.map((p) => ({ xp: p.xp, note: p.note.trim() })),
+    };
     try {
-      const comp = await createCompetition({
-        title: title.trim(),
-        subtitle: subtitle.trim(),
-        slug: finalSlug,
-        description: description.trim(),
-        rules: rules.map((r) => r.trim()).filter(Boolean),
-        access,
-        starts_at: startNow ? "" : new Date(startLocal).toISOString(),
-        duration_minutes: duration,
-        problems: problems.map((p) =>
-          p.kind === "bank" ? { exercise_slug: p.slug, points: p.points } : { custom: p.custom, points: p.points },
-        ),
-        prizes: prizes.map((p) => ({ xp: p.xp, note: p.note.trim() })),
-      });
-      setCreated(comp);
+      if (editing) {
+        await updateCompetition(initial.slug, data);
+        navigate("/kompetisi/" + initial.slug, { state: { flash: "Perubahan kompetisi tersimpan." } });
+        return;
+      }
+      setCreated(await createCompetition(data));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -165,18 +199,25 @@ export default function CompetitionCreatePage() {
     <div className="comp-page cc-page">
       <Navbar active="kompetisi" />
       <main className="comp-main cc-main">
-        <Link to="/kompetisi" className="cc-back">
-          ← Kembali ke Arena
+        <Link to={editing ? "/kompetisi/" + initial.slug : "/kompetisi"} className="cc-back">
+          ← {editing ? "Kembali ke Ruang Kompetisi" : "Kembali ke Arena"}
         </Link>
         <header className="cc-head">
           <span className="comp-badge">
-            <i /> Buat Kompetisi
+            <i /> {editing ? "Edit Kompetisi" : "Buat Kompetisi"}
           </span>
-          <h1>Rancang Kompetisimu</h1>
+          <h1>{editing ? initial.title : "Rancang Kompetisimu"}</h1>
         </header>
 
+        {live && (
+          <p className="cc-note" role="note">
+            Kompetisi sedang berlangsung: hanya detail dan perpanjangan waktu yang bisa diubah. Soal, poin, jadwal mulai,
+            dan hadiah dikunci supaya skor peserta tetap adil.
+          </p>
+        )}
+
         <ol className="cc-steps" aria-label="Langkah pembuatan">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li key={s}>
               <button
                 type="button"
@@ -190,13 +231,19 @@ export default function CompetitionCreatePage() {
           ))}
         </ol>
 
-        <section className="cc-panel" aria-label={STEPS[step]}>
+        <section className="cc-panel" aria-label={steps[step]}>
           {step === 0 && (
             <DetailStep
-              {...{ title, setTitle, slug: finalSlug, setSlug, subtitle, setSubtitle, description, setDescription, rules, setRules, access, setAccess }}
+              {...{ title, setTitle, slug: finalSlug, setSlug, slugLocked: editing, subtitle, setSubtitle, description, setDescription, rules, setRules, access, setAccess }}
             />
           )}
-          {step === 1 && <ScheduleStep {...{ startNow, setStartNow, startLocal, setStartLocal, duration, setDuration }} />}
+          {step === 1 && (
+            <ScheduleStep
+              {...{ startNow, setStartNow, startLocal, setStartLocal, duration, setDuration }}
+              locked={live ? { startsAt: initial.starts_at, minDuration } : null}
+              editing={editing}
+            />
+          )}
           {step === 2 && (
             <ProblemStep
               problems={problems}
@@ -210,7 +257,7 @@ export default function CompetitionCreatePage() {
             <PrizeStep
               prizes={prizes}
               setPrizes={setPrizes}
-              summary={{ title, access, startNow, startLocal, duration, problems }}
+              summary={{ title, access, startNow, startLocal, duration, problems, editing }}
             />
           )}
         </section>
@@ -227,17 +274,21 @@ export default function CompetitionCreatePage() {
               Kembali
             </button>
           )}
-          {step < STEPS.length - 1 ? (
+          {step < steps.length - 1 ? (
             <button type="button" className="cc-btn is-primary" onClick={goNext}>
-              Lanjut: {STEPS[step + 1]}
+              Lanjut: {steps[step + 1]}
             </button>
           ) : (
             <button type="button" className="cc-btn is-primary" onClick={submit} disabled={busy}>
               {busy
                 ? problems.some((p) => p.kind === "custom")
-                  ? "Membuat… (menjalankan solusi referensi)"
-                  : "Membuat…"
-                : "Buat Kompetisi"}
+                  ? `${editing ? "Menyimpan" : "Membuat"}… (menjalankan solusi referensi)`
+                  : editing
+                    ? "Menyimpan…"
+                    : "Membuat…"
+                : editing
+                  ? "Simpan Perubahan"
+                  : "Buat Kompetisi"}
             </button>
           )}
         </div>
@@ -258,7 +309,7 @@ function prizeError(prizes) {
 }
 
 /* ---------- Langkah 1: Detail ---------- */
-function DetailStep({ title, setTitle, slug, setSlug, subtitle, setSubtitle, description, setDescription, rules, setRules, access, setAccess }) {
+function DetailStep({ title, setTitle, slug, setSlug, slugLocked, subtitle, setSubtitle, description, setDescription, rules, setRules, access, setAccess }) {
   const setRule = (i, v) => setRules(rules.map((r, j) => (j === i ? v : r)));
   return (
     <div className="cc-form">
@@ -266,13 +317,15 @@ function DetailStep({ title, setTitle, slug, setSlug, subtitle, setSubtitle, des
         <input id="cc-title" className="cc-input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="mis. Python Sprint Kelas A" />
       </Field>
 
-      <Field label="Alamat URL" htmlFor="cc-slug" hint="Dibuat otomatis dari judul; boleh diubah.">
+      <Field label="Alamat URL" htmlFor="cc-slug" hint={slugLocked ? "Alamat URL tidak bisa diubah supaya link & kode undangan tetap berlaku." : "Dibuat otomatis dari judul; boleh diubah."}>
         <div className="cc-url">
           <span>pyventure/kompetisi/</span>
           <input
             id="cc-slug"
             className="cc-input"
             value={slug}
+            readOnly={slugLocked}
+            disabled={slugLocked}
             onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
           />
         </div>
@@ -322,16 +375,25 @@ function DetailStep({ title, setTitle, slug, setSlug, subtitle, setSubtitle, des
 }
 
 /* ---------- Langkah 2: Jadwal ---------- */
-function ScheduleStep({ startNow, setStartNow, startLocal, setStartLocal, duration, setDuration }) {
+function ScheduleStep({ startNow, setStartNow, startLocal, setStartLocal, duration, setDuration, locked, editing }) {
   const isPreset = DURATIONS.some((d) => d.min === duration);
   const freeze = freezeFor(duration);
+  const durations = locked ? DURATIONS.filter((d) => d.min >= locked.minDuration) : DURATIONS;
   return (
     <div className="cc-form">
+      {locked ? (
+        <fieldset className="cc-fieldset">
+          <legend>Waktu Pembukaan</legend>
+          <p className="cc-hint">
+            Dimulai <b>{formatDateTime(locked.startsAt)}</b> (terkunci karena kompetisi sudah berjalan).
+          </p>
+        </fieldset>
+      ) : (
       <fieldset className="cc-fieldset">
         <legend>Waktu Pembukaan</legend>
         <div className="cc-options">
           <Option checked={startNow} onChange={() => setStartNow(true)} name="start" title="Mulai sekarang">
-            Kompetisi langsung dibuka setelah dibuat.
+            Kompetisi langsung dibuka setelah {editing ? "disimpan" : "dibuat"}.
           </Option>
           <Option checked={!startNow} onChange={() => setStartNow(false)} name="start" title="Jadwalkan">
             Soal baru terlihat saat waktu pembukaan tiba.
@@ -343,11 +405,12 @@ function ScheduleStep({ startNow, setStartNow, startLocal, setStartLocal, durati
           </Field>
         )}
       </fieldset>
+      )}
 
       <fieldset className="cc-fieldset">
         <legend>Durasi</legend>
         <div className="cc-chips">
-          {DURATIONS.map((d) => (
+          {durations.map((d) => (
             <button key={d.min} type="button" className={"cc-chip" + (duration === d.min ? " is-on" : "")} aria-pressed={duration === d.min} onClick={() => setDuration(d.min)}>
               {d.label}
             </button>
@@ -356,7 +419,7 @@ function ScheduleStep({ startNow, setStartNow, startLocal, setStartLocal, durati
             Custom
             <input
               type="number"
-              min={15}
+              min={locked ? locked.minDuration : 15}
               max={43200}
               value={duration}
               aria-label="Durasi custom dalam menit"
@@ -367,6 +430,7 @@ function ScheduleStep({ startNow, setStartNow, startLocal, setStartLocal, durati
         </div>
         <p className="cc-hint">
           Durasi: <b>{humanDuration(duration)}</b>.
+          {locked && <> Hanya boleh diperpanjang (minimal {humanDuration(locked.minDuration)}).</>}
           {freeze > 0 && (
             <>
               {" "}
@@ -721,7 +785,9 @@ function PrizeStep({ prizes, setPrizes, summary }) {
           <dt>Akses</dt>
           <dd>{summary.access === "private" ? "Private (lewat kode undangan)" : "Publik (+ kode undangan)"}</dd>
           <dt>Dibuka</dt>
-          <dd>{summary.startNow ? "Segera setelah dibuat" : formatDateTime(summary.startLocal)}</dd>
+          <dd>
+            {summary.startNow ? `Segera setelah ${summary.editing ? "disimpan" : "dibuat"}` : formatDateTime(summary.startLocal)}
+          </dd>
           <dt>Durasi</dt>
           <dd>
             {humanDuration(summary.duration)} (freeze {freezeFor(summary.duration)} menit terakhir)

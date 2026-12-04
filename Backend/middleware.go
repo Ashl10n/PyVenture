@@ -203,9 +203,12 @@ func post(path string) func(*http.Request) bool {
 	return func(r *http.Request) bool { return r.Method == http.MethodPost && r.URL.Path == path }
 }
 
-// codeExec: endpoint yang menjalankan kode user (.../run, .../submit, buat kompetisi).
+// codeExec: endpoint yang menjalankan kode user (.../run, .../submit, buat & edit kompetisi).
 func codeExec(r *http.Request) bool {
 	p := r.URL.Path
+	if r.Method == http.MethodPut && strings.HasPrefix(p, "/api/competitions/") {
+		return true // edit kompetisi juga menjalankan solusi referensi soal buatan sendiri
+	}
 	return r.Method == http.MethodPost && strings.HasPrefix(p, "/api/") &&
 		(strings.HasSuffix(p, "/run") || strings.HasSuffix(p, "/submit") || p == "/api/competitions")
 }

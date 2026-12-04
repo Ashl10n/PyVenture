@@ -27,8 +27,8 @@ type NewCompetition struct {
 	Slug            string       `json:"slug"`
 	Description     string       `json:"description"`
 	Rules           []string     `json:"rules"`
-	Access          string       `json:"access"`     // public | private (keduanya punya kode undangan)
-	StartsAt        string       `json:"starts_at"`  // RFC3339; kosong = mulai sekarang
+	Access          string       `json:"access"`    // public | private (keduanya punya kode undangan)
+	StartsAt        string       `json:"starts_at"` // RFC3339; kosong = mulai sekarang
 	DurationMinutes int          `json:"duration_minutes"`
 	Problems        []NewProblem `json:"problems"`
 	Prizes          []NewPrize   `json:"prizes"`
@@ -122,30 +122,16 @@ func (in *NewCompetition) normalize() {
 // validate memeriksa semua isian kecuali hal yang butuh database (slug bank soal).
 // now = jam sekarang; mengembalikan waktu mulai (nil = sekarang).
 func (in *NewCompetition) validate(now time.Time) (*time.Time, error) {
+	if err := in.validateInfo(); err != nil {
+		return nil, err
+	}
 	switch {
-	case runes(in.Title) < 3 || runes(in.Title) > 120:
-		return nil, invalid("judul harus 3-120 karakter")
-	case runes(in.Subtitle) > 200:
-		return nil, invalid("subjudul maksimal 200 karakter")
-	case runes(in.Description) > 4000:
-		return nil, invalid("deskripsi maksimal 4000 karakter")
-	case in.Access != "public" && in.Access != "private":
-		return nil, invalid("akses harus public atau private")
-	case len(in.Rules) > maxRules:
-		return nil, invalid("aturan maksimal %d baris", maxRules)
-	case in.DurationMinutes < minDuration || in.DurationMinutes > maxDuration:
-		return nil, invalid("durasi harus %d menit sampai 30 hari", minDuration)
 	case len(in.Problems) == 0:
 		return nil, invalid("tambahkan minimal 1 soal")
 	case len(in.Problems) > maxProblems:
 		return nil, invalid("maksimal %d soal", maxProblems)
 	case len(in.Prizes) > maxPrizes:
 		return nil, invalid("hadiah maksimal untuk %d peringkat", maxPrizes)
-	}
-	for _, r := range in.Rules {
-		if runes(r) > 300 {
-			return nil, invalid("satu aturan maksimal 300 karakter")
-		}
 	}
 
 	var start *time.Time
@@ -197,6 +183,30 @@ func (in *NewCompetition) validate(now time.Time) (*time.Time, error) {
 		return nil, invalid("total test soal buatan sendiri maksimal %d", maxTestsAllCust)
 	}
 	return start, nil
+}
+
+// validateInfo: detail & durasi (bagian yang masih boleh diubah saat kompetisi berjalan).
+func (in *NewCompetition) validateInfo() error {
+	switch {
+	case runes(in.Title) < 3 || runes(in.Title) > 120:
+		return invalid("judul harus 3-120 karakter")
+	case runes(in.Subtitle) > 200:
+		return invalid("subjudul maksimal 200 karakter")
+	case runes(in.Description) > 4000:
+		return invalid("deskripsi maksimal 4000 karakter")
+	case in.Access != "public" && in.Access != "private":
+		return invalid("akses harus public atau private")
+	case len(in.Rules) > maxRules:
+		return invalid("aturan maksimal %d baris", maxRules)
+	case in.DurationMinutes < minDuration || in.DurationMinutes > maxDuration:
+		return invalid("durasi harus %d menit sampai 30 hari", minDuration)
+	}
+	for _, r := range in.Rules {
+		if runes(r) > 300 {
+			return invalid("satu aturan maksimal 300 karakter")
+		}
+	}
+	return nil
 }
 
 // validatePrizes: XP hadiah wajib terus berkurang per peringkat (Juara 1 > Juara 2 > ...).
@@ -418,19 +428,9 @@ func (r *Repo) Create(ctx context.Context, judge *learning.Judge, userID string,
 	defer tx.Rollback()
 
 	// Soal dari bank: pastikan boleh dipakai user ini.
-	exerciseIDs := make([]int, len(in.Problems))
-	for i, p := range in.Problems {
-		if p.Custom != nil {
-			continue
-		}
-		err := tx.QueryRowContext(ctx, `SELECT e.id FROM exercises e WHERE e.slug = $2 AND `+bankFilter,
-			userID, p.ExerciseSlug).Scan(&exerciseIDs[i])
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", invalid("soal %q tidak ada di bank soal", p.ExerciseSlug)
-		}
-		if err != nil {
-			return "", err
-		}
+	exerciseIDs, err := resolveBank(ctx, tx, userID, in.Problems)
+	if err != nil {
+		return "", err
 	}
 
 	freezeMin := freezeMinutesFor(in.DurationMinutes)
@@ -438,26 +438,8 @@ func (r *Repo) Create(ctx context.Context, judge *learning.Judge, userID string,
 	if err != nil {
 		return "", err
 	}
-
-	for i, p := range in.Problems {
-		if p.Custom != nil {
-			if exerciseIDs[i], err = insertCustomProblem(ctx, tx, userID, p.Custom, expected[i]); err != nil {
-				return "", err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO competition_problems (competition_id, exercise_id, label, points, position)
-			VALUES ($1, $2, $3, $4, $5)`, compID, exerciseIDs[i], strconv.Itoa(i+1), p.Points, i+1); err != nil {
-			return "", err
-		}
-	}
-
-	for i, p := range in.Prizes {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO competition_prizes (competition_id, rank_from, rank_to, reward, xp)
-			VALUES ($1, $2, $2, $3, $4)`, compID, i+1, p.Note, p.XP); err != nil {
-			return "", err
-		}
+	if err := insertProblemsAndPrizes(ctx, tx, compID, userID, in, exerciseIDs, expected); err != nil {
+		return "", err
 	}
 
 	if _, err := tx.ExecContext(ctx, `
@@ -477,14 +459,7 @@ func insertCompetition(ctx context.Context, tx *sql.Tx, userID string, in NewCom
 	if base == "" {
 		base = "kompetisi"
 	}
-	rules := in.Rules
-	if rules == nil {
-		rules = []string{}
-	}
-	note := ""
-	if len(in.Prizes) > 0 {
-		note = fmt.Sprintf("Juara 1: %d XP", in.Prizes[0].XP)
-	}
+	rules, note := nonNil(in.Rules), rewardNote(in.Prizes)
 
 	for n := 1; n <= 50; n++ {
 		slug := base
@@ -563,7 +538,7 @@ func (r *Repo) JoinByCode(ctx context.Context, userID, code string) (string, err
 	var slug string
 	var over, joined bool
 	err := r.DB.QueryRowContext(ctx, `
-		SELECT c.id, c.slug, now() >= c.ends_at,
+		SELECT c.id, c.slug, now() >= c.ends_at OR c.cancelled_at IS NOT NULL,
 		       EXISTS (SELECT 1 FROM competition_participants x WHERE x.competition_id = c.id AND x.profile_id = $2)
 		FROM competitions c WHERE c.invite_code = $1`, NormalizeInviteCode(code), userID,
 	).Scan(&id, &slug, &over, &joined)

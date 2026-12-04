@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	StateUpcoming = "upcoming"
-	StateRunning  = "running"
-	StateFinished = "finished"
+	StateUpcoming  = "upcoming"
+	StateRunning   = "running"
+	StateFinished  = "finished"
+	StateCancelled = "cancelled" // dibatalkan pembuatnya (lihat update.go)
 )
 
 type Problem struct {

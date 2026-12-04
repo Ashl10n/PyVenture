@@ -669,3 +669,21 @@
 .cc-head .comp-badge {
   align-self: flex-start;
 }
+
+/* Catatan mode edit saat kompetisi berjalan */
+.cc-note {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(242, 195, 91, 0.45);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: rgba(242, 195, 91, 0.08);
+  color: #f6dfa6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cc-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

@@ -23,6 +23,7 @@ const CompetitionPage = lazy(() => import("./pages/competitionpage.jsx"));
 const CompetitionWorkspace = lazy(() => import("./pages/competitionworkspace.jsx"));
 const CompetitionCreatePage = lazy(() => import("./pages/competitioncreate.jsx"));
 const CompetitionJoinPage = lazy(() => import("./pages/competitionjoin.jsx"));
+const CompetitionEditPage = lazy(() => import("./pages/competitionedit.jsx"));
 const ProfilePage = lazy(() => import("./pages/profilepage.jsx"));
 const FriendsPage = lazy(() => import("./pages/friendspage.jsx"));
 const SettingsPage = lazy(() => import("./pages/settingspage.jsx"));
@@ -85,6 +86,10 @@ export default function App() {
             element={isAdmin() ? <CompetitionCreatePage /> : <Navigate to="/kompetisi" replace />}
           />
           <Route path="/kompetisi/gabung/:code" element={<CompetitionJoinPage />} />
+          <Route
+            path="/kompetisi/:slug/edit"
+            element={isAdmin() ? <CompetitionEditPage /> : <Navigate to="/kompetisi" replace />}
+          />
           <Route path="/kompetisi/:slug" element={<CompetitionWorkspace />} />
           <Route path="/u/:username" element={<ProfilePage />} />
           <Route path="/teman" element={<FriendsPage />} />

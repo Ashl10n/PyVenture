@@ -179,6 +179,11 @@ export const nextHint = (slug) => post(`/api/exercises/${slug}/hints/next`);
 export const getCompetitions = () => get("/api/competitions");
 export const createCompetition = (data) => post("/api/competitions", data);
 export const getCompetition = (slug) => get(`/api/competitions/${slug}`);
+// Kelola (hanya admin pembuat): data form edit, simpan perubahan, hapus/batalkan.
+export const getCompetitionEdit = (slug) => get(`/api/competitions/${slug}/edit`);
+export const updateCompetition = (slug, data) => put(`/api/competitions/${slug}`, data);
+// -> { deleted: true } bila dihapus permanen, { cancelled: true } bila dibatalkan (sudah ada submission)
+export const deleteCompetition = (slug) => del(`/api/competitions/${slug}`);
 export const joinCompetition = (slug) => post(`/api/competitions/${slug}/join`);
 export const joinByCode = (code) => post("/api/competitions/join-code", { code });
 export const getProblemBank = () => get("/api/competitions/bank");

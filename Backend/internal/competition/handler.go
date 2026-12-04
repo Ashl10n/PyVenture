@@ -27,7 +27,7 @@ func (h *Handler) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if h.IsAdmin != nil && h.IsAdmin(r.Context()) {
 		return true
 	}
-	httpx.Error(w, http.StatusForbidden, "hanya admin yang bisa membuat kompetisi")
+	httpx.Error(w, http.StatusForbidden, "hanya admin yang bisa membuat atau mengelola kompetisi")
 	return false
 }
 
@@ -37,6 +37,9 @@ func (h *Handler) Routes(mux *http.ServeMux, protect func(http.Handler) http.Han
 	mux.Handle("GET /api/competitions/bank", protect(http.HandlerFunc(h.Bank)))
 	mux.Handle("POST /api/competitions/join-code", protect(http.HandlerFunc(h.JoinCode)))
 	mux.Handle("GET /api/competitions/{slug}", protect(http.HandlerFunc(h.Get)))
+	mux.Handle("GET /api/competitions/{slug}/edit", protect(http.HandlerFunc(h.EditData)))
+	mux.Handle("PUT /api/competitions/{slug}", protect(http.HandlerFunc(h.Update)))
+	mux.Handle("DELETE /api/competitions/{slug}", protect(http.HandlerFunc(h.Delete)))
 	mux.Handle("POST /api/competitions/{slug}/join", protect(http.HandlerFunc(h.Join)))
 	mux.Handle("GET /api/competitions/{slug}/leaderboard", protect(http.HandlerFunc(h.Leaderboard)))
 	mux.Handle("POST /api/competitions/{slug}/problems/{label}/run", protect(http.HandlerFunc(h.Run)))
@@ -149,8 +152,8 @@ func (h *Handler) Join(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if c.State == StateFinished {
-		httpx.Error(w, http.StatusForbidden, "kompetisi sudah berakhir")
+	if c.State == StateFinished || c.State == StateCancelled {
+		httpx.Error(w, http.StatusForbidden, closedMsg(c))
 		return
 	}
 	if err := h.Repo.Join(r.Context(), c.ID, auth.UserID(r.Context())); err != nil {
@@ -195,6 +198,10 @@ func (h *Handler) problem(w http.ResponseWriter, r *http.Request) (*Competition,
 	}
 	if c.State == StateUpcoming {
 		httpx.Error(w, http.StatusForbidden, "kompetisi belum dimulai")
+		return nil, nil, nil, false
+	}
+	if c.State == StateCancelled {
+		httpx.Error(w, http.StatusForbidden, closedMsg(c))
 		return nil, nil, nil, false
 	}
 	p, err := h.Repo.ProblemByLabel(r.Context(), c.ID, r.PathValue("label"))
@@ -260,4 +267,76 @@ func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, res)
+}
+
+func closedMsg(c *Competition) string {
+	if c.State == StateCancelled {
+		return "kompetisi ini sudah dibatalkan pembuatnya"
+	}
+	return "kompetisi sudah berakhir"
+}
+
+/* ---------- Kelola (edit & hapus): hanya admin pembuat ---------- */
+
+// manageError menulis respons untuk error Update/Delete/EditData.
+func manageError(w http.ResponseWriter, err error, what string) {
+	var verr *ValidationError
+	switch {
+	case errors.As(err, &verr):
+		httpx.Error(w, http.StatusBadRequest, verr.Msg)
+	case errors.Is(err, ErrNotFound):
+		httpx.Error(w, http.StatusNotFound, "kompetisi tidak ditemukan")
+	case errors.Is(err, ErrNotOwner):
+		httpx.Error(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrLocked), errors.Is(err, ErrStarted):
+		httpx.Error(w, http.StatusConflict, err.Error())
+	case errors.Is(err, context.DeadlineExceeded):
+		httpx.Error(w, http.StatusGatewayTimeout, "menghitung output soal terlalu lama, kurangi jumlah test")
+	default:
+		log.Printf("%s kompetisi: %v", what, err)
+		httpx.Error(w, http.StatusInternalServerError, "gagal "+what+" kompetisi")
+	}
+}
+
+// EditData = isi form edit kompetisi.
+func (h *Handler) EditData(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+	d, err := h.Repo.EditData(r.Context(), r.PathValue("slug"), auth.UserID(r.Context()))
+	if err != nil {
+		manageError(w, err, "mengambil")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, d)
+}
+
+func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+	var in NewCompetition
+	if err := httpx.Decode(w, r, &in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "body JSON tidak valid")
+		return
+	}
+	slug := r.PathValue("slug")
+	if err := h.Repo.Update(r.Context(), h.Judge, slug, auth.UserID(r.Context()), in); err != nil {
+		manageError(w, err, "menyimpan")
+		return
+	}
+	h.respond(w, r, slug, http.StatusOK)
+}
+
+// Delete: tanpa submission -> dihapus permanen; sudah ada submission -> dibatalkan.
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+	cancelled, err := h.Repo.Delete(r.Context(), r.PathValue("slug"), auth.UserID(r.Context()))
+	if err != nil {
+		manageError(w, err, "menghapus")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"deleted": !cancelled, "cancelled": cancelled})
 }
